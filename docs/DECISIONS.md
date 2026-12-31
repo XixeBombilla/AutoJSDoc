@@ -2,6 +2,12 @@
 
 Newest first. One entry per decision.
 
+## 2026-12-31 — GitHub Action for pull requests, in 2.0.0
+- Context: the human suggested a workflow that fixes missing JSDoc on pull requests
+- Decision: add `--check` (T19) and an action with fix and check modes (T20), built before the docs and release tasks and shipped with 2.0.0
+- Alternatives: ship it later as 2.1.0; check mode only
+- Decided by: human
+
 ## 2026-12-30 — Edit source text directly instead of upgrading recast (PLAN.md)
 - Context: the tool only adds or replaces comments, but recast reprints code and re-parses it with esprima, which causes several crashes
 - Decision: parse with Babel, insert text at positions, drop recast; approved with the plan

@@ -19,6 +19,7 @@ T1–T6 approved. Building T7–T12, then the second review stop.
 - Still to answer at that stop: overloads (docs/qa/B1.md step 4); push a branch so CI runs
 
 ## Recent
+- 2026-12-31 — Approved for 2.0.0: `--check` (T19) and a GitHub Action for pull requests (T20)
 - 2026-12-31 — T1–T6 approved by the human
 - 2026-12-31 — T1–T6 group review: 0 critical, 0 high; three small fixes made, two design notes moved into T10; 454 tests
 - 2026-12-31 — T6: closing */ on its own line, no blank line without parameters; examples regenerated; 439 tests

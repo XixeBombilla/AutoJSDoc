@@ -23,7 +23,9 @@ Each task is small enough for one builder session.
 | T14 | commander 15, drop `typescript` from runtime | T13 | — | builder | todo |
 | T15 | Migrate to strict TypeScript, built with `tsc` | T14 | — | builder | todo |
 | T16 | ESLint and the full CI pipeline | T15 | — | builder | todo |
-| T17 | README, CHANGELOG with upgrade note, CONTRIBUTING | T16 | — | builder | todo |
+| T19 | `--check`: report missing JSDoc without writing | T16 | — | builder | todo |
+| T20 | GitHub Action for pull requests, fix and check modes | T19 | — | builder | todo |
+| T17 | README, CHANGELOG with upgrade note, CONTRIBUTING | T20 | — | builder | todo |
 | T18 | Release readiness: tarball check (no publish) | T17 | — | builder | todo |
 
 D tasks (Agent `ux-designer`) design a feature before its build tasks; they end at a design review gate.
@@ -40,11 +42,11 @@ There are no D tasks: the tool has no UI.
 Until T15, also run `node bin/cli.js examples/example.js --dry-run` as a smoke check. From T15 it is `node dist/cli.js`.
 
 ## Feature boundaries
-Human review happens after these task groups: <T1–T6>, <T7–T12>, <T13–T18>
+Human review happens after these task groups: <T1–T6>, <T7–T12>, <T13–T20>
 
 - **T1–T6, safe on any file:** no lost comments, no crashes on modern syntax, exports handled, clean format.
 - **T7–T12, better docs and CLI:** correct types, the new flag, several files, safe writes.
-- **T13–T18, modern package:** dependencies, TypeScript, CI, docs, tarball check. Ends at the release gate.
+- **T13–T20, modern package:** dependencies, TypeScript, CI, `--check` and the GitHub Action, docs, tarball check. Run order: T13–T16, T19, T20, T17, T18. Ends at the release gate.
 
 ## Human decision
 - [x] Approved on 2026-12-30
@@ -352,6 +354,34 @@ Done when: `npm run lint` passes with no warnings and fails on a deliberate unha
 lint ignores `dist/`, `examples/` and fixtures; no test expectation changed.
 Risk: low
 
+### T19 — `--check`: report missing JSDoc without writing
+Closes: none; added by the human on 2026-12-31
+Files: src/cli.ts, src/transform.ts (+ tests)
+Action: Add `--check`. It writes nothing, prints one `file:line name` per function without JSDoc on stdout and a total on stderr.
+Exit 1 if any are missing, 0 if none, and a different code (2) if a file can't be read or parsed, so a workflow can tell them apart.
+It covers the same functions as a normal run, and more with `--all-functions`. Refuse it together with `-o` or `--dry-run`.
+Done when: tests cover clean, missing and broken files, several files at once, `--all-functions`, and the refused combinations;
+no file changes, including its modification time; a run without `--check` right after makes `--check` pass.
+Risk: low
+
+### T20 — GitHub Action for pull requests, fix and check modes
+Closes: none; added by the human on 2026-12-31
+Files: action.yml, scripts used by it, .github/workflows/action-test.yml (+ tests)
+Action: A composite action in this repo with inputs `mode` (`fix` or `check`), `all-functions` and `version`. It runs on the
+JS and TS files the pull request added or changed, skipping deleted files and `node_modules`.
+- Never uses `-o`, so existing docs are never replaced.
+- `fix` commits the new blocks to the pull request's branch; with nothing to add it makes no commit. A second run adds nothing.
+- Pull requests from forks get `check`, because their token can't write. `pull_request_target` is never used: it would give a
+  fork's code write access.
+- File names, branch names and titles are untrusted: read them from the environment or NUL-separated, never `${{ }}` inside a script.
+- The example workflow asks only for the permissions its mode needs.
+- A commit made with the default token doesn't start other workflows; the README says required checks may need a re-run.
+Done when: the file selection and commit logic is tested locally against temp git repos, including names with spaces, quotes,
+newlines and a leading `-`; a fork event never reaches the commit step; an empty file list exits 0; the action works from the
+local build, since 2.0.0 isn't on npm yet; action.yml is valid. A real pull request run waits for a push (human gate).
+Risk: medium — writes to other people's branches.
+Review: security-reviewer
+
 ### T17 — README, CHANGELOG with upgrade note, CONTRIBUTING
 Closes: A9 (README), A15 (CONTRIBUTING)
 Files: README.md, CHANGELOG.md, CONTRIBUTING.md, package.json (`files`)
@@ -362,6 +392,7 @@ returns). CONTRIBUTING: setup, scripts, how to add a fixture. CHANGELOG 2.0.0 up
 - 1.x could delete comments above functions, and replaced JSDoc in JS files without `-o`. Check past diffs.
 - Status messages moved to stderr. Block format and guessed types changed; `-o` refreshes old blocks.
 - `import "autojsdoc"` no longer runs the CLI.
+- New: `--all-functions`, `--check`, several files per run, and a GitHub Action for pull requests (README has the workflow to copy).
 Done when: every README command was run and its shown output matches; "all functions" is no longer claimed for default
 runs; the link to LICENSE works; CHANGELOG.md is in the package.
 Risk: low
@@ -376,7 +407,8 @@ Done when: the tarball holds only `dist/`, package.json, README, LICENSE and CHA
 `--version`, a JS file, a TS file, a `.tsx` file, `-o`, `--dry-run`, `--all-functions` and two files; it was run on Node
 22.18 if available locally, otherwise on CI; lint, typecheck, build, test and `npm audit` all pass; `git status` is clean.
 Risk: low
-After it (human gates, run by the lead with approval): push and green CI, tag `v2.0.0`, `npm publish`.
+After it (human gates, run by the lead with approval): push and green CI, one real pull request run of the action, `npm publish`,
+tag `v2.0.0` and a moving `v2` for the action.
 
 ## Testing strategy
 - **CLI tests:** spawn the real command on temp copies. They survive the refactor, the parser change and TypeScript.
@@ -434,18 +466,3 @@ Neither blocks T1.
 - Everything under "Behaviour to keep" in AUDIT.md still works, except the golden output changes from A19 and A8.
 - No run changes anything except a function's own JSDoc block, and existing blocks change only with `-o`.
 - The packed 2.0.0 tarball installs and runs in an empty folder, ready for the human to approve publishing.
-
-## Proposed addition: GitHub Action for pull requests (not approved yet)
-Idea from the human, 2026-12-31: a workflow that fixes missing JSDoc on pull requests.
-
-| ID | Task | Depends on |
-|---|---|---|
-| T19 | `--check`: write nothing, list functions without JSDoc as file and line, exit 1 if there are any | T12 |
-| T20 | `action.yml` in this repo with two modes, `fix` and `check`, plus an example workflow in the README | T14, T19 |
-
-- Runs only on the JS and TS files the pull request changed. Never uses `-o`, so existing docs are never replaced.
-- `fix` commits the new blocks to the pull request's branch. Pull requests from forks get `check` instead, because their
-  token can't write; `pull_request_target` is not used, since it would give a fork's code write access.
-- A commit made with the default token doesn't start other workflows, so required checks may need a re-run. Documented.
-- File names come from the pull request, so they're untrusted: pass them without going through a shell string.
-- Needs `security-reviewer`. The action can only be used by others once 2.0.0 is on npm and the repo is tagged.
