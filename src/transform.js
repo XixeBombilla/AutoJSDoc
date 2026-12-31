@@ -4,9 +4,11 @@ import {
   docsWithin,
   insertion,
   inspectFunction,
+  isSectionHeader,
   readFile,
   removals,
   replacement,
+  splitsCoveredLine,
 } from "./comments.js";
 import findFunctions from "./findFunctions.js";
 import generateJSDoc from "./generateJSDoc.js";
@@ -14,9 +16,10 @@ import { isGenerated } from "./leftovers.js";
 import parse, { assertStillParses } from "./parse.js";
 import { moduleVariables } from "./returns.js";
 
-// A block with one of these at the start of a line types the code below it, so
-// it is never replaced.
-const TYPE_TAG = /^[\s*]*@(type|satisfies|overload)(?![\w$/-])/m;
+// A block with one of these at the start of a line, or `@type {` after another
+// tag, types the code below it, so it is never replaced.
+const TYPE_TAG =
+  /^[\s*]*(@(type|satisfies|overload|this|template)(?![\w$/-])|@[\w$-]+[^\r\n\u2028\u2029]*\s@type\s*\{)/m;
 
 const typesCode = ({ value }) => TYPE_TAG.test(value);
 
@@ -120,6 +123,10 @@ function documentFunction(file, found, { overwrite, statements }) {
   // 1.x only documented function declarations.
   const declaration = node.type === "FunctionDeclaration";
 
+  // A line a directive covers stays in one piece.
+  const position = overwrite && doc ? doc.start : insertAt;
+  if (splitsCoveredLine(file, position, statement.start)) return unchanged;
+
   const block = `/*${generateJSDoc(file, found)}*/`;
   if (!overwrite) {
     const edits = [insertion(file, insertAt, block)];
@@ -142,7 +149,10 @@ function documentFunction(file, found, { overwrite, statements }) {
   const edits = removals(file, taken);
   const removed = taken.length - (moved ? 1 : 0);
 
-  if (doc && (locked || typesCode(doc))) {
+  const kept =
+    doc &&
+    (locked || typesCode(doc) || isSectionHeader(file, doc, statement.start));
+  if (kept) {
     return { ...unchanged, edits, removed };
   }
   const edit = doc

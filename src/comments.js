@@ -6,7 +6,19 @@ const WORD = /[\p{ID_Continue}$\u200C\u200D]/u;
 
 // Comments that act on the line after them, so must stay next to the code.
 const DIRECTIVE =
-  /^(@ts-ignore|@ts-expect-error|eslint-disable-next-line|prettier-ignore|biome-ignore|\$FlowFixMe|deno-lint-ignore|oxlint-disable-next-line|(istanbul|c8|v8)\s+ignore|[@#]__\w+__)/;
+  /^(@ts-ignore|@ts-expect-error|[\w-]+-next-line|prettier-ignore|biome-ignore|\$FlowFixMe|deno-lint-ignore|(istanbul|c8|v8)\s+ignore|[@#]__\w+__)/;
+
+// Directives about one line: the next one with code, or the one they are on.
+const NEXT_LINE =
+  /^(@ts-ignore|@ts-expect-error|[\w-]+-next-line|prettier-ignore|biome-ignore|\$FlowFixMe|deno-lint-ignore)(?![\w-])/;
+const SAME_LINE = /^([\w-]+-disable-line|\$FlowFixMe)(?![\w-])/;
+
+// A tag at the start of a comment line.
+const TAG = /^[\s*]*@[A-Za-z]/m;
+
+// Two line breaks with only spaces between; `\r\n` counts as one.
+const BLANK_LINE =
+  /(\r\n|\r(?!\n)|[\n\u2028\u2029])[^\S\r\n\u2028\u2029]*[\r\n\u2028\u2029]/;
 
 // Tags of blocks that describe the file or a type, not the function below. They
 // count only at the start of a comment line; further along, they are prose.
@@ -19,12 +31,12 @@ const LICENSE =
   /^[\s*]*(SPDX-License-Identifier|Copyright\s*:?\s*(\d{4}|\(c\)|©)|(This (file|code|source code|software) is )?Licensed under)/im;
 
 // TypeScript reads a directive from the last line of a block comment.
-function isDirective(comment) {
+function isDirective(comment, pattern = DIRECTIVE) {
   const lines = [comment.value];
   if (comment.type === "CommentBlock") {
     lines.push(comment.value.split(LINE_BREAK).at(-1));
   }
-  return lines.some((line) => DIRECTIVE.test(line.replace(/^[\s*/]+/, "")));
+  return lines.some((line) => pattern.test(line.replace(/^[\s*/]+/, "")));
 }
 
 // Exactly `/**`: not `/*`, `/*!`, `/***`, `/**/` or `/**!`.
@@ -85,6 +97,81 @@ export function docsWithin(file, from, to) {
   );
 }
 
+const lineStartAt = ({ lines }, position) =>
+  lines.starts[countUpTo(lines.starts, position) - 1];
+
+/** Whether there is code before `position` on its line. */
+function followsCode(file, position) {
+  const { source, comments } = file;
+  const lineStart = lineStartAt(file, position);
+  let cursor = position;
+  let i = countUpTo(comments, position, (comment) => comment.end) - 1;
+  while (i >= 0 && comments[i].end > lineStart) {
+    if (source.slice(comments[i].end, cursor).trim() !== "") break;
+    cursor = comments[i].start;
+    i -= 1;
+  }
+  return cursor > lineStart && source.slice(lineStart, cursor).trim() !== "";
+}
+
+/**
+ * Whether a block put at `position`, on the line of the code at `codeStart`,
+ * would move code off a line that a directive covers.
+ */
+export function splitsCoveredLine(file, position, codeStart) {
+  const { source, comments, lines } = file;
+  if (LINE_BREAK.test(source.slice(position, codeStart))) return false;
+  const row = countUpTo(lines.starts, position) - 1;
+  const lineStart = lines.starts[row];
+  const lineEnd = lines.starts[row + 1] ?? source.length;
+  // The whole line moves, and its directive with it.
+  if (source.slice(lineStart, position).trim() === "") return false;
+
+  const first = countUpTo(comments, lineStart, (comment) => comment.end);
+  for (let i = first; comments[i]?.start < lineEnd; i += 1) {
+    if (isDirective(comments[i], SAME_LINE)) return true;
+  }
+
+  // Directives above, past blank lines and other comments.
+  let cursor = lineStart;
+  for (let i = first - 1; i >= 0; i -= 1) {
+    if (source.slice(comments[i].end, cursor).trim() !== "") break;
+    if (isDirective(comments[i], NEXT_LINE)) return true;
+    cursor = comments[i].start;
+  }
+  return false;
+}
+
+/**
+ * Whether the block reads as the header of a section, not as the docs of the
+ * code at `codeStart`: it has no tag and a blank line follows it.
+ */
+export function isSectionHeader({ source }, comment, codeStart) {
+  return (
+    !TAG.test(comment.value) &&
+    BLANK_LINE.test(source.slice(comment.end, codeStart))
+  );
+}
+
+/**
+ * Goes back from `position` over whitespace and `;`, no further than `from`.
+ * `semicolon` is the first one passed that starts its line, as in the style that
+ * leads statements with it.
+ */
+function skipBack(file, from, position) {
+  const { source } = file;
+  let start = position;
+  let semicolon;
+  while (start > from && /[\s;]/.test(source[start - 1])) {
+    start -= 1;
+    if (source[start] !== ";") continue;
+    if (source.slice(lineStartAt(file, start), start).trim() === "") {
+      semicolon = start;
+    }
+  }
+  return { start, semicolon };
+}
+
 /**
  * Look at the comments above a function, or above the `export` statement holding
  * it. Returns its JSDoc block as `doc`, if it has one, and `insertAt`, where a
@@ -100,18 +187,26 @@ export function inspectFunction(file, { statement: node, previousEnd }) {
   let cursor = node.start;
 
   const last = countUpTo(comments, node.start, (comment) => comment.end) - 1;
-  for (let i = last; i >= 0; i -= 1) {
+  for (let i = last; ; i -= 1) {
     const comment = comments[i];
-    if (between(comment.end, cursor).trim() !== "") break;
+    const back = skipBack(file, comment?.end ?? 0, cursor);
+    if (back.semicolon !== undefined && !pastFileBlock) {
+      insertAt = back.semicolon;
+    }
+    if (!comment || back.start !== comment.end) break;
     cursor = comment.start;
 
     const directive = isDirective(comment);
     // A comment that starts and ends on the line where the previous statement
-    // (or the opening `{` or `case x:`) ends belongs to that line.
-    const trailing =
-      previousEnd !== undefined &&
-      onSameLine(previousEnd, comment.end) &&
-      !onSameLine(comment.end, node.start);
+    // (or the opening `{` or `case x:`) ends belongs to that line. So does one
+    // after other code, such as `if (x)`, `else` or a label, and one before the
+    // `;` that ends the previous statement.
+    const unlisted = previousEnd === undefined || previousEnd > comment.start;
+    const afterCode = unlisted
+      ? onSameLine(comment.start, comment.end) &&
+        followsCode(file, comment.start)
+      : onSameLine(previousEnd, comment.end);
+    const trailing = afterCode && !onSameLine(comment.end, node.start);
 
     if (!directive && !trailing && isDocShaped(source, comment)) {
       if (!isFileLevel(comment)) {
@@ -136,7 +231,7 @@ export function inspectFunction(file, { statement: node, previousEnd }) {
 
 /** The line ending in use at `position`, and the indentation of its line. */
 function lineStyle({ source, lines }, position) {
-  const start = lines.starts[countUpTo(lines.starts, position) - 1];
+  const start = lineStartAt({ lines }, position);
   const before = source.slice(Math.max(0, start - 2), start);
   const eol = before === "\r\n" ? before : before.at(-1) ?? lines.eol;
 

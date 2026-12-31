@@ -93,7 +93,8 @@ describe("what is JSDoc", () => {
   const MINE = "/** Mine. */";
   for (const [source, comment = MINE] of [
     [`${MINE}\n${FN}`],
-    [`${MINE}\n\n\n${FN}`],
+    // Without a tag, a blank line would make it a section header.
+    [`/** @returns {void} */\n\n\n${FN}`, "/** @returns {void} */"],
     [`${MINE}\n// more\n/* and more */\n${FN}`],
     [`${MINE}\n// @ts-ignore\n${FN}`],
     [

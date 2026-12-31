@@ -2,10 +2,10 @@
 project: autojsdoc
 track: onboard
 phase: build
-current_task: T10b
+current_task: T12
 needs_human: null
 blockers: []
-updated: 2026-12-31T09:07:41Z
+updated: 2026-12-31T09:15:19Z
 ---
 
 <!-- phase: idea | validation | brand | prd | plan | build | review | release | live | paused | dropped -->
@@ -19,6 +19,7 @@ T1–T6 approved. Building T7–T12, then the second review stop.
 - Still to answer at that stop: overloads (docs/qa/B1.md step 4); push a branch so CI runs
 
 ## Recent
+- 2026-12-31 — T10b: code stays under its line directives; semicolon-first docs, section headers and more typing blocks respected; 1001 tests
 - 2026-12-31 — T11: stdout carries only code, short errors, correct --version, package metadata; 940 tests
 - 2026-12-31 — T9b: 14 wrong or invalid types from the T7 and T9 review fixed; 929 tests. Accepted: new X() from a variable inside an enclosing function still prints X
 - 2026-12-31 — T10: --all-functions documents arrows, methods and nested functions; default runs unchanged; -o keeps @type blocks; 891 tests
