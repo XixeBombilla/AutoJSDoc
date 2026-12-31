@@ -34,8 +34,11 @@ function parse(source, filename) {
   return best;
 }
 
+/** Whether the file name, in any case, selects TypeScript. */
+export const isTypeScript = (filename) => /\.([mc]?ts|tsx)$/i.test(filename);
+
 function attempts(name) {
-  const typescript = /\.([mc]?ts|tsx)$/.test(name);
+  const typescript = isTypeScript(name);
   const jsx = !/\.[mc]?ts$/.test(name);
   const sourceType = /\.m[jt]s$/.test(name) ? "module" : "unambiguous";
   const language = [

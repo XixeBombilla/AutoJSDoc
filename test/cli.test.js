@@ -213,6 +213,37 @@ describe("messages", () => {
       result.stderr
     );
   });
+
+  // Valid TypeScript that Babel 8 reports as declaring a name twice.
+  for (const [title, name, source] of [
+    [
+      "a class also declared global",
+      "a.ts",
+      "export {};\nclass X {}\ndeclare global {\n  var X: number;\n}\n",
+    ],
+    [
+      "a variable also exported as a namespace",
+      "a.d.ts",
+      "declare var debug: any;\nexport = debug;\nexport as namespace debug;\n",
+    ],
+  ]) {
+    test(`${title} is not warned about`, () => {
+      const result = runCli(`${source}function f() {}\n`, { name });
+
+      assert.equal(result.status, 0);
+      assert.doesNotMatch(result.stderr, /Warning/);
+      assert.match(result.output, /f - Automatically generated/);
+    });
+  }
+
+  test("other errors in TypeScript are still warned about", () => {
+    const source = "let a = 1;\nlet a = 2;\nvar x = 010;\n";
+
+    const result = runCli(source, { name: "A.TS" });
+
+    assert.equal(result.status, 0);
+    assert.match(result.stderr, /Warning: .*A\.TS:3:9 [^(\n]*\n/);
+  });
 });
 
 describe("package", () => {

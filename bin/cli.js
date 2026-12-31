@@ -5,6 +5,7 @@ import path from "path";
 import { program } from "commander";
 import { atPosition, describeError } from "../src/errors.js";
 import { LINE_BREAK } from "../src/nodes.js";
+import { isTypeScript } from "../src/parse.js";
 import printable from "../src/printable.js";
 import transform from "../src/transform.js";
 import writeFile from "../src/writeFile.js";
@@ -83,9 +84,13 @@ async function processFile({ given, shown }, options) {
 
   if (changed && !options.dryRun) await writeFile(given, code, bytes);
 
-  if (errors.length > 0) {
-    const more = errors.length > 1 ? ` (and ${errors.length - 1} more)` : "";
-    say(`Warning: ${atPosition(errors[0], shown)}${more}`);
+  // Babel 8 reports some declarations TypeScript merges as redeclarations.
+  const warnings = isTypeScript(shown)
+    ? errors.filter(({ reasonCode }) => reasonCode !== "VarRedeclaration")
+    : errors;
+  if (warnings.length > 0) {
+    const more = warnings.length > 1 ? ` (and ${warnings.length - 1} more)` : "";
+    say(`Warning: ${atPosition(warnings[0], shown)}${more}`);
   }
   if (options.dryRun) print(code);
   const counts = { added, replaced, removed };
