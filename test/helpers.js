@@ -51,17 +51,20 @@ export function document(source, options) {
 }
 
 /**
- * The comment v1 writes, including `/*` and `*\/`.
- * `params` is a list of `[name, type]` pairs.
+ * The comment the tool writes, including `/*` and `*\/`. The 1.x format is
+ * `v1Block` in v1.js. `params` is a list of `[name, type]` pairs.
  */
 export function block(name, params = [], returns = "void") {
-  const lines = params
-    .map(
+  return [
+    "/**",
+    ` * ${name} - Automatically generated function description.`,
+    ...params.map(
       ([param, type]) =>
         ` * @param {${type}} ${param} - ${param} of the ${name} function.`
-    )
-    .join("\n");
-  return `/**\n * ${name} - Automatically generated function description.\n${lines}\n * @returns {${returns}} - The result of ${name}.*/`;
+    ),
+    ` * @returns {${returns}} - The result of ${name}.`,
+    " */",
+  ].join("\n");
 }
 
 /** Names of the functions that have a generated block, in output order. */

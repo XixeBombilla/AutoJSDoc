@@ -255,13 +255,18 @@ describe("placement", () => {
 
     assert.equal(lines[1], "\t/**");
     for (const line of lines.slice(2, 5)) assert.match(line, /^\t \* /);
-    assert.equal(lines[5], "\tfunction a(b) {}");
+    assert.equal(lines[5], "\t */");
+    assert.equal(lines[6], "\tfunction a(b) {}");
   });
 
-  test("an empty line in the block gets no trailing spaces", () => {
+  test("a nested block without parameters has no empty line", () => {
     const code = run("if (x) {\n  function a() {}\n}\n").code;
 
-    assert.match(code, /description\.\n\n   \* @returns/);
+    assert.equal(
+      code,
+      `if (x) {\n  ${NEW.replaceAll("\n", "\n  ")}\n  function a() {}\n}\n`
+    );
+    assert.match(code, /description\.\n   \* @returns.*\.\n   \*\/\n/);
   });
 
   test("the file's line ending is used inside the block", () => {

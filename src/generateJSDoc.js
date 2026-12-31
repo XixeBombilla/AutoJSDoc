@@ -10,14 +10,12 @@ function generateJSDoc(func) {
     return "any";
   };
 
-  const params = func.params
-    .map(
-      (param) =>
-        ` * @param {${inferType(param.name)}} ${param.name} - ${
-          param.name
-        } of the ${functionName} function.`
-    )
-    .join("\n");
+  const params = func.params.map(
+    (param) =>
+      ` * @param {${inferType(param.name)}} ${param.name} - ${
+        param.name
+      } of the ${functionName} function.`
+  );
 
   const inferReturnType = (node) => {
     if (!node.body) return "void";
@@ -58,7 +56,14 @@ function generateJSDoc(func) {
 
   const returnType = inferReturnType(func);
 
-  return `*\n * ${functionName} - Automatically generated function description.\n${params}\n * @returns {${returnType}} - The result of ${functionName}.`;
+  // What goes between `/*` and `*/`, so the last line closes the block.
+  return [
+    "*",
+    ` * ${functionName} - Automatically generated function description.`,
+    ...params,
+    ` * @returns {${returnType}} - The result of ${functionName}.`,
+    " ",
+  ].join("\n");
 }
 
 export default generateJSDoc;

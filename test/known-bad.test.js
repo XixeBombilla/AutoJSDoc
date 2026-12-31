@@ -198,10 +198,10 @@ describe("package", () => {
     }
   });
 
-  test("KNOWN-BAD A19: */ is glued to the last line, with a blank line when there are no parameters", () => {
+  test("A19: */ has its own line, and no blank line without parameters", () => {
     const output = document(EMPTY);
 
-    assert.ok(output.includes("description.\n\n * @returns"));
-    assert.ok(output.includes("The result of a.*/\n"));
+    assert.ok(output.includes("description.\n * @returns"));
+    assert.ok(output.includes("The result of a.\n */\n"));
   });
 });

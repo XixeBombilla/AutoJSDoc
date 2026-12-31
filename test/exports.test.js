@@ -359,6 +359,40 @@ describe("what 1.x left behind", () => {
   });
 });
 
+describe("the 1.x block format", () => {
+  for (const [title, old] of [
+    ["without parameters", v1Block("a")],
+    ["with a parameter", v1Block("a", ["x"])],
+  ]) {
+    test(`a block ${title} above its function is replaced by -o`, () => {
+      const params = old.includes("@param") ? "x" : "";
+      const source = `${old}\nfunction a(${params}) {}\n`;
+      const added = block("a", params ? [["x", "any"]] : []);
+
+      overwrites(source, `${added}\nfunction a(${params}) {}\n`, {
+        replaces: [old],
+      });
+    });
+  }
+
+  test("a leftover in the current format is taken out too", () => {
+    const source = `export ${NEW}\nfunction a() {}\n`;
+
+    const { code } = run(source, { overwrite: true, moves: [0] });
+
+    assert.equal(code, `${NEW}\nexport function a() {}\n`);
+  });
+
+  test("a leftover in the current format inside a signature is taken out", () => {
+    const inner = NEW.replaceAll("\n *", "\n*");
+    const source = `function ${inner}\na() {}\n`;
+
+    const { code } = run(source, { overwrite: true, removes: [0] });
+
+    assert.equal(code, `${NEW}\nfunction a() {}\n`);
+  });
+});
+
 describe("generated-looking text that stays in a signature", () => {
   for (const [title, comment] of [
     ["an edited description", IN.replace("description.", "description. Mine")],
