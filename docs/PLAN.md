@@ -19,7 +19,8 @@ Each task is small enough for one builder session.
 | T10 | `--all-functions` flag | T9 | — | builder | done |
 | T9b | Fix the T7 and T9 review findings | T10 | — | builder | done |
 | T11 | CLI output, errors, version and package metadata | T9b | — | builder | in_progress |
-| T12 | Several files and safe writes | T11 | — | builder | todo |
+| T10b | Fix the T10 review findings | T11 | — | builder | todo |
+| T12 | Several files and safe writes | T10b | — | builder | todo |
 | T13 | @babel/parser 8 and the new Node minimum | T12 | — | builder | todo |
 | T14 | commander 15, drop `typescript` from runtime | T13 | — | builder | todo |
 | T15 | Migrate to strict TypeScript, built with `tsc` | T14 | — | builder | todo |
@@ -310,6 +311,20 @@ Done when:
 - The "removing our blocks gives back the original" check covers these fixtures.
 Risk: medium
 
+### T10b — Fix the T10 review findings
+Closes: A2, A9 (review fixes)
+Files: src/comments.js, src/findFunctions.js, src/transform.js, test/safety.js, test/safety-types.js (+ tests)
+Action and done when, each with a failing test first:
+- A function that shares its line with other code before it is skipped when a line-scoped directive covers that line, from the
+  line above (`@ts-ignore`, `@ts-expect-error`, any `*-next-line`, `prettier-ignore`, …) or on it (`eslint-disable-line`, …).
+- The safety check asserts that the code on a directive's target line is still on that line.
+- Semicolon-first style: with only `;` between the docs and the statement, the docs are recognised and new blocks go above the `;`.
+- A comment on the line of an `if (…)`, `else` or label isn't the docs of the single statement below it.
+- `-o` also keeps blocks with `@this` or `@template`, and with `@type {` after another tag on its line.
+- A `/**` block without any tag, separated from the function by a blank line, may be a section header: it still counts as docs, but
+  `-o` neither replaces it nor adds a second block.
+- The type checks move from test/safety.js to their own file.
+
 ### T11 — CLI output, errors, version and package metadata
 Closes: A10, A11, A17
 Files: bin/cli.js, src/errors.js, package.json (+ tests)
@@ -465,8 +480,7 @@ Checked 2026-12-30. Versions the lead confirmed on npm the same day are not repe
 - Default runs reach the same functions as today. A few more of them get a block, because plain comments and license
   headers no longer count as documentation.
 - The placeholder description text stays as it is.
-- Known limit: if a function shares a line with other code, a same-line directive (`// eslint-disable-line`) may stop covering
-  part of that line. Documented in T17.
+- A function that shares its line with other code is skipped when a directive covers that line (T10b). Documented in T17.
 
 ## Risks and mitigations
 | Risk | Mitigation |
