@@ -28,7 +28,11 @@ describe("A6: parameter shapes", () => {
     ["an empty array default", "a = []", [["Array", "a", "[a=[]]"]]],
     ["a filled object default", "a = { b: 1 }", [["Object", "a", "[a]"]]],
     ["a filled array default", "a = [1]", [["Array", "a", "[a]"]]],
-    ["a null default", "count = null", [["number", "count", "[count=null]"]]],
+    ["a null default", "count = null", [any("count", "[count=null]")]],
+    ["a negated default", "count = !1", [any("count", "[count]")]],
+    ["a new default", "items = new Set()", [any("items", "[items]")]],
+    ["a member default", "name = a.b", [any("name", "[name]")]],
+    ["an undefined default keeps the guess", "count = undefined", [["number", "count", "[count=undefined]"]]],
     ["an identifier default", "isOn = other", [["boolean", "isOn", "[isOn=other]"]]],
     ["an undefined default", "a = undefined", [any("a", "[a=undefined]")]],
     ["a function default", "a = () => 1", [["Function", "a", "[a]"]]],
@@ -63,7 +67,6 @@ describe("A6: parameter shapes", () => {
         ["Object", "param0"],
         ["number", "param0.count"],
         ["boolean", "param0.isOk"],
-        any("param0.0"),
       ],
     ],
     [
@@ -92,6 +95,26 @@ describe("A6: parameter shapes", () => {
         ["number", "n", "[n=5]"],
         ["...any", "rest"],
       ],
+    ],
+    [
+      "a real parameter named like a pattern",
+      "{ a }, param0",
+      [["Object", "param1"], any("param1.a"), any("param0")],
+    ],
+    [
+      "two patterns before a taken name",
+      "{}, {}, param0",
+      [["Object", "param1"], ["Object", "param2"], any("param0")],
+    ],
+    [
+      "a key destructured twice",
+      "{ a, a: b }",
+      [["Object", "param0"], any("param0.a")],
+    ],
+    [
+      "numeric keys",
+      "{ 0: a, '1': { b } }",
+      [["Object", "param0"]],
     ],
   ]) {
     test(title, () => documents(params, lines.map(line)));

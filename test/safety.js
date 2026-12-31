@@ -38,7 +38,7 @@ const assertNotTyping = (comment) =>
 // What may stand between the first and last line of a new block.
 const WORD_NAME = String.raw`[\p{ID_Start}$_][\p{ID_Continue}$\u200C\u200D]*`;
 const DEFAULT = String.raw`(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|-?(?:\d|\.\d)[\w.+-]*|${WORD_NAME}|\{\}|\[\])`;
-const PATH = String.raw`${WORD_NAME}(?:\.(?:${WORD_NAME}|\d+))*`;
+const PATH = String.raw`${WORD_NAME}(?:\.${WORD_NAME})*`;
 // The types a block may name without the source declaring them.
 const PARAM_TYPE = /^(?:\.\.\.any|any|number|string|boolean|bigint|RegExp|Object|Array|Function)$/;
 // What an inferred `@returns` may name, besides classes the source constructs.

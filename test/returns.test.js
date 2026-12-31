@@ -109,6 +109,87 @@ describe("A8: +", () => {
   );
 });
 
+describe("T9b: a string guessed from a name", () => {
+  gives([
+    ["a reassigned name", "function f(name) { name = name.length; return name + 1; }", "any"],
+    ["a conditional", "function f(name, ok) { return ok ? name : 'none'; }", "any"],
+    ["a logical expression", "function f(name) { return name || null; }", "any"],
+    ["a sequence", "function f(x, message) { return (x, message); }", "any"],
+    ["a sum inside a conditional", "function f(name, x) { return x ? name + x : ''; }", "string"],
+    ["a conditional as an operand", "function f(name, x) { return x + (x ? name : 'a'); }", "any"],
+    ["an updated name", "function f(name) { name++; return name + x; }", "any"],
+  ]);
+});
+
+describe("T9b: writes anywhere in the function", () => {
+  gives([
+    ["a for-in target", "function f(key, o) { for (key in o) return key + 1; }", "any"],
+    ["a for-of target", "function f(a, o) { for ([a] of o) g(); return a + 1; }", "any"],
+    ["a write in a nested function", "function f(a) { g(() => { a = 'x'; }); return a + 1; }", "any"],
+    ["a write in a method", "function f(a) { g({ m() { a += 'x'; } }); return a + 1; }", "any"],
+    ["a name written in a nested function", "function f(name) { g(function () { name = 1; }); return name + x; }", "any"],
+    ["a name with a default that shows no type", "function f(name = null) { return name + 1; }", "any"],
+    ["a name with a call default", "function f(a = g()) { return a + 1; }", "any"],
+  ]);
+});
+
+describe("T9b: new on a module-level variable", () => {
+  const made = (before) => `${before}\nfunction f() { return new Impl(); }`;
+  /** The type of `f`, the last function, whatever stands before it. */
+  const type = (source) => {
+    const { code } = assertSafe(`${source}\n`, { filename: "a.ts" });
+    return [...code.matchAll(/@returns \{([^}]*)\}/g)].at(-1)[1];
+  };
+
+  for (const [before, expected] of [
+    ["const Impl = pick();", "any"],
+    ["let Impl;", "any"],
+    ["export var Impl = window.Impl;", "any"],
+    ["if (x) { var Impl = a; }", "any"],
+    ["const { Impl } = registry;", "any"],
+    ["const Impl = class {};", "Impl"],
+    ["const Impl = function () {};", "Impl"],
+    ["class Impl {}", "Impl"],
+    ["function Impl() {}", "Impl"],
+    ["import Impl from 'a';", "Impl"],
+    ["const Impl = require('a');", "Impl"],
+    ["const { Impl } = require('a');", "Impl"],
+    ["const Impl = require('a').Impl;", "Impl"],
+    ["function g() { const Impl = 1; }", "Impl"],
+  ]) {
+    test(`${before} gives ${expected}`, () => {
+      assert.equal(type(made(before)), expected);
+    });
+  }
+
+  test("a member of a variable is any too", () => {
+    assert.equal(type("const ns = pick();\nfunction f() { return new ns.Impl(); }"), "any");
+  });
+});
+
+describe("T9b: arrows and methods", () => {
+  test("follow the same rules", () => {
+    const source = [
+      "const Impl = pick();",
+      "const a = (name, ok) => (ok ? name : 'none');",
+      "const b = (key) => { g(() => { key = 'x'; }); return key + 1; };",
+      "const o = { m() { return new Impl(); } };",
+      "class C { m(name = null, { 0: z }, param1) { return name + 1; } }",
+      "",
+    ].join("\n");
+
+    const { code } = assertSafe(source, { filename: "a.js", allFunctions: true });
+
+    assert.deepEqual(
+      [...code.matchAll(/@returns \{([^}]*)\}/g)].map((match) => match[1]),
+      ["any", "any", "any", "any"]
+    );
+    assert.doesNotMatch(code, /\.0 /);
+    assert.match(code, /@param \{Object\} param2 /);
+    assert.match(code, /@param \{any\} \[name=null\] - name of the m /);
+  });
+});
+
 describe("A8: other values", () => {
   gives(
     rows([

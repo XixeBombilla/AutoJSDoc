@@ -1,5 +1,6 @@
 // The `@param` entries of a function: one per parameter, plus one per property
 // of a destructured object.
+import { LITERAL_TYPES } from "./nodes.js";
 import { membersOf, restText, typeText } from "./types.js";
 
 // Words a name may start with, per type. leftovers.js keeps its own, looser copy
@@ -27,19 +28,6 @@ const typeFromName = (name) =>
   PREFIXES.find(([, words]) =>
     words.some((word) => startsWithWord(name, word))
   )?.[0] ?? "any";
-
-const LITERAL_TYPES = {
-  NumericLiteral: "number",
-  StringLiteral: "string",
-  TemplateLiteral: "string",
-  BooleanLiteral: "boolean",
-  BigIntLiteral: "bigint",
-  RegExpLiteral: "RegExp",
-  ObjectExpression: "Object",
-  ArrayExpression: "Array",
-  ArrowFunctionExpression: "Function",
-  FunctionExpression: "Function",
-};
 
 const isNegative = (node) =>
   node.type === "UnaryExpression" &&
@@ -91,7 +79,7 @@ function labelFor(name, fallback, optional) {
 }
 
 // Property names that can follow a dot in a JSDoc name.
-const PROPERTY_NAME = /^(?:[\p{ID_Start}$_][\p{ID_Continue}$\u200C\u200D]*|\d+)$/u;
+const PROPERTY_NAME = /^[\p{ID_Start}$_][\p{ID_Continue}$\u200C\u200D]*$/u;
 
 /** The name of a property's key, unless it is computed or can't be written. */
 function keyName({ key, computed }) {
@@ -124,8 +112,11 @@ function describe(file, pattern, name, guessFrom, member) {
     return [{ type: typeOr(() => "Array"), name, label }];
   }
   if (target.type !== "ObjectPattern") {
+    // The name says nothing against a default such as `null` or a call.
+    const open = !fallback || fallback.type === "Identifier";
     const type = typeOr(
-      () => typeFromDefault(fallback) ?? typeFromName(guessFrom)
+      () =>
+        typeFromDefault(fallback) ?? (open ? typeFromName(guessFrom) : "any")
     );
     return [{ type, name, label }];
   }
@@ -155,27 +146,44 @@ function describeRest(file, rest, name) {
   return { type: `...${type}`, name, label: name };
 }
 
+const bindingOf = (node) =>
+  node.type === "AssignmentPattern" ? node.left : node;
+
 /**
- * `{ type, name, label }` for each line. A parameter without a name of its own
- * is called `param` plus its position, not counting a TypeScript `this`.
+ * `{ type, name, label }` for each line, one per name. A parameter without a name of its own
+ * is called `param` plus its position, not counting a TypeScript `this`, or the
+ * next number that no other parameter has.
  */
 function describeParams(file, params) {
-  return params
+  const own = params
     .map((param) =>
       param.type === "TSParameterProperty" ? param.parameter : param
     )
-    .filter((param) => !(param.type === "Identifier" && param.name === "this"))
-    .flatMap((param, position) => {
-      const rest = param.type === "RestElement";
-      const target = rest ? param.argument : param;
-      const binding =
-        target.type === "AssignmentPattern" ? target.left : target;
-      const name =
-        binding.type === "Identifier" ? binding.name : `param${position}`;
+    .filter((param) => !(param.type === "Identifier" && param.name === "this"));
+  const bindings = own.map((param) =>
+    bindingOf(param.type === "RestElement" ? param.argument : param)
+  );
+  const used = new Set(bindings.map((binding) => binding.name));
 
-      if (rest) return [describeRest(file, param, name)];
-      return describe(file, target, name, name);
-    });
+  const entries = own.flatMap((param, position) => {
+    const rest = param.type === "RestElement";
+    let { name } = bindings[position];
+    if (name === undefined) {
+      let number = position;
+      while (used.has(`param${number}`)) number += 1;
+      name = `param${number}`;
+      used.add(name);
+    }
+
+    if (rest) return [describeRest(file, param, name)];
+    return describe(file, param, name, name);
+  });
+
+  // A key destructured twice, or a name repeated in sloppy code.
+  const seen = new Set();
+  return entries.filter(
+    ({ name }) => !seen.has(name) && Boolean(seen.add(name))
+  );
 }
 
 export default describeParams;

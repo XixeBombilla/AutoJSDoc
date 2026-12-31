@@ -2,6 +2,8 @@
 // `return`s. What can't be told for sure is `any`. Both walks use explicit
 // stacks: long expression chains nest deeper than the call stack.
 
+import { isNode, LITERAL_TYPES } from "./nodes.js";
+
 // A type while it is worked out: the set of types a value may have. It keeps the
 // others next to `any`, as `+` needs to know that a string is possible.
 const ANY = "any";
@@ -10,19 +12,8 @@ const BOOLEAN_OPERATORS = new Set(
   ["==", "!=", "===", "!==", "<", "<=", ">", ">=", "in", "instanceof"]
 );
 
-const LITERAL_TYPES = {
-  StringLiteral: "string",
-  TemplateLiteral: "string",
-  NumericLiteral: "number",
-  BooleanLiteral: "boolean",
-  BigIntLiteral: "bigint",
-  NullLiteral: "null",
-  RegExpLiteral: "RegExp",
-  ArrayExpression: "Array",
-  ObjectExpression: "Object",
-  ArrowFunctionExpression: "Function",
-  FunctionExpression: "Function",
-};
+// Unlike a default, a returned `null` says something about the type.
+const VALUE_TYPES = { ...LITERAL_TYPES, NullLiteral: "null" };
 
 const GLOBAL_VALUES = new Map([
   ["undefined", "undefined"],
@@ -33,12 +24,7 @@ const GLOBAL_VALUES = new Map([
 // Wrappers that leave the value as it is.
 const TRANSPARENT = new Set(["TSNonNullExpression", "TSSatisfiesExpression"]);
 
-// Assignments that can leave something other than a number behind.
-const TEXT_ASSIGNMENTS = new Set(["=", "+=", "||=", "&&=", "??="]);
-
 const OWN_SCOPE = /Function|Method|^Class|^TSModule/;
-
-const isNode = (value) => typeof value?.type === "string";
 
 const only = (set, type) => set.size === 1 && set.has(type);
 
@@ -56,6 +42,7 @@ function boundNames(pattern) {
       node.left,
       node.argument,
       node.parameter,
+      node.expression,
       ...(node.elements ?? []),
       ...(node.properties ?? []).map((property) =>
         property.type === "RestElement" ? property : property.value
@@ -65,15 +52,73 @@ function boundNames(pattern) {
   return names;
 }
 
+const childrenOf = (node) => Object.values(node).flat().filter(isNode);
+
+/** What `node` writes to, if it writes to anything. */
+function targetOf(node) {
+  switch (node.type) {
+    case "AssignmentExpression":
+      return node.left;
+    case "UpdateExpression":
+      return node.argument;
+    case "ForInStatement":
+    case "ForOfStatement":
+      // A declaration there makes a new variable.
+      return node.left.type === "VariableDeclaration" ? undefined : node.left;
+    default:
+      return undefined;
+  }
+}
+
+/** The names written to anywhere in `func`, nested functions included. */
+function writtenNames(func) {
+  const written = new Set();
+  const nodes = [...func.params, func.body];
+  // The list grows while it is walked.
+  for (const node of nodes) {
+    for (const name of boundNames(targetOf(node))) written.add(name);
+    for (const child of childrenOf(node)) nodes.push(child);
+  }
+  return written;
+}
+
 /**
- * The argument of each `return` of `body` itself, in source order, the names
- * declared there, and those given a value of any type. Nested functions and
- * classes are not entered.
+ * The names of the module's variables that may hold any class: not those set to
+ * a function, a class or what `require` or `import()` gives.
+ */
+export function moduleVariables(program) {
+  const names = new Set();
+  const nodes = [program];
+  for (const node of nodes) {
+    if (node.type === "VariableDeclarator" && !isDefinition(node.init)) {
+      for (const name of boundNames(node.id)) names.add(name);
+    }
+    if (OWN_SCOPE.test(node.type)) continue;
+    for (const child of childrenOf(node)) nodes.push(child);
+  }
+  return names;
+}
+
+function isDefinition(init) {
+  let value = init;
+  while (value?.type === "MemberExpression" || value?.type === "AwaitExpression") {
+    value = value.object ?? value.argument;
+  }
+  if (!value) return false;
+  if (value.type === "CallExpression") {
+    const { type, name } = value.callee;
+    return type === "Import" || name === "require";
+  }
+  return /^(Arrow|Function|Class|Import).*Expression$/.test(value.type);
+}
+
+/**
+ * The argument of each `return` of `body` itself, in source order, and the names
+ * declared there. Nested functions and classes are not entered.
  */
 function readBody(body) {
   const returned = [];
   const declared = [];
-  const assigned = [];
   const stack = [body];
 
   while (stack.length > 0) {
@@ -83,18 +128,13 @@ function readBody(body) {
       declared.push(...boundNames(node.id));
     } else if (node.type === "CatchClause") {
       declared.push(...boundNames(node.param));
-    } else if (
-      node.type === "AssignmentExpression" &&
-      TEXT_ASSIGNMENTS.has(node.operator)
-    ) {
-      assigned.push(...boundNames(node.left));
     }
     if (OWN_SCOPE.test(node.type)) continue;
-    const children = Object.values(node).flat().filter(isNode);
+    const children = childrenOf(node);
     for (let k = children.length - 1; k >= 0; k -= 1) stack.push(children[k]);
   }
 
-  return { returned, declared, assigned };
+  return { returned, declared };
 }
 
 /**
@@ -147,12 +187,17 @@ function numeric(operands) {
 }
 
 /**
- * `string` if a side surely is one. Else a number only if each side is one, or
+ * `string` if a side surely is one, or is a parameter that holds one. Else a number only if each side is one, or
  * a parameter that may well be one: `any` for everything else.
  */
-function plus({ left, right }, operands, addable) {
-  if (operands.some((set) => only(set, "string"))) return "string";
-  const counts = [left, right].every(
+function plus({ left, right }, operands, { strings, addable }) {
+  const sides = [left, right];
+  const textual = (node) =>
+    node.type === "Identifier" && strings.has(node.name);
+  if (operands.some((set) => only(set, "string")) || sides.some(textual)) {
+    return "string";
+  }
+  const counts = sides.every(
     (node, side) =>
       only(operands[side], "number") ||
       only(operands[side], "bigint") ||
@@ -162,14 +207,13 @@ function plus({ left, right }, operands, addable) {
 }
 
 /** The types of `node`, given those of its operands. */
-function typesOf(node, operands, { strings, addable, variables }) {
-  const literal = LITERAL_TYPES[node.type];
+function typesOf(node, operands, context) {
+  const { variables } = context;
+  const literal = VALUE_TYPES[node.type];
   if (literal) return new Set([literal]);
 
   switch (node.type) {
     case "Identifier": {
-      // A string parameter only matters to `+`, so it stays `any` too.
-      if (strings.has(node.name)) return new Set(["string"]);
       const global =
         !variables.has(node.name) && GLOBAL_VALUES.get(node.name);
       return new Set([global || ANY]);
@@ -190,7 +234,7 @@ function typesOf(node, operands, { strings, addable, variables }) {
       if (BOOLEAN_OPERATORS.has(node.operator)) return new Set(["boolean"]);
       return new Set([
         node.operator === "+"
-          ? plus(node, operands, addable)
+          ? plus(node, operands, context)
           : numeric(operands),
       ]);
     case "NewExpression":
@@ -223,19 +267,11 @@ function evaluate(expression, context) {
   return results.get(expression);
 }
 
-/** A returned identifier is `any`, unless it is a global value. */
-function returnedTypes(expression, context) {
-  if (!expression) return ["undefined"];
-  const strings =
-    expression.type === "Identifier" ? new Set() : context.strings;
-  return evaluate(expression, { ...context, strings });
-}
-
 /** The union of what the returns give; `void` if none gives a value. */
 function unionOf(returned, context) {
   const values = returned.filter(Boolean);
   const types = new Set(
-    values.flatMap((value) => [...returnedTypes(value, context)])
+    values.flatMap((value) => [...evaluate(value, context)])
   );
   if (values.length < returned.length && values.length > 0) {
     types.add("undefined");
@@ -251,44 +287,55 @@ const PROMISE = /Promise(?![\p{ID_Continue}$.])/u;
 
 /**
  * The type text for `func`, which may be an arrow with an expression body.
- * `params` are its `{ type, name }` entries, which decide what `+` gives.
+ * `params` are its `{ type, name }` entries, which decide what `+` gives, and
+ * `variables` the file's, from `moduleVariables`.
  */
-function inferReturnType(func, params) {
+function inferReturnType(func, params, variables = new Set()) {
   if (!func.body) return "void";
   if (func.generator) return func.async ? "AsyncGenerator" : "Generator";
 
-  const { returned, declared, assigned } =
+  const { returned, declared } =
     func.body.type === "BlockStatement"
       ? readBody(func.body)
-      : { returned: [func.body], declared: [], assigned: [] };
-  const variables = new Set([
-    ...func.params.flatMap(boundNames),
-    ...declared,
-  ]);
-  const strings = new Set(
-    params
-      .filter(({ type, name }) => type === "string" && !declared.includes(name))
-      .map(({ name }) => name)
-  );
-  // Parameters that are a binding of their own, with nothing against a number.
-  const plain = new Set(
+      : { returned: [func.body], declared: [] };
+  // Parameters that are a binding of their own and are never given another
+  // value, mapped to whether their default speaks against a number.
+  const written = writtenNames(func);
+  const plain = new Map(
     func.params.flatMap((param) => {
-      const binding = param.type === "AssignmentPattern" ? param.left : param;
-      return binding.type === "Identifier" ? [binding.name] : [];
+      const fallback =
+        param.type === "AssignmentPattern" ? param.right : undefined;
+      const { type, name } = fallback ? param.left : param;
+      const kept =
+        type === "Identifier" &&
+        !written.has(name) &&
+        !declared.includes(name);
+      const open =
+        !fallback ||
+        fallback.type === "Identifier" ||
+        ["NumericLiteral", "UnaryExpression"].includes(fallback.type);
+      return kept ? [[name, open]] : [];
     })
   );
-  const addable = new Set(
-    params
-      .filter(
-        ({ type, name }) =>
-          (type === "number" || type === ANY) &&
-          plain.has(name) &&
-          !declared.includes(name) &&
-          !assigned.includes(name)
-      )
-      .map(({ name }) => name)
+  const documented = (accepts) =>
+    new Set(
+      params
+        .filter(({ type, name }) => plain.has(name) && accepts(type, name))
+        .map(({ name }) => name)
+    );
+  const strings = documented((type) => type === "string");
+  const addable = documented(
+    (type, name) => (type === "number" || type === ANY) && plain.get(name)
   );
-  const type = unionOf(returned, { strings, addable, variables });
+  const type = unionOf(returned, {
+    strings,
+    addable,
+    variables: new Set([
+      ...variables,
+      ...func.params.flatMap(boundNames),
+      ...declared,
+    ]),
+  });
 
   if (!func.async) return type;
   return `Promise<${PROMISE.test(type) ? ANY : type}>`;

@@ -12,6 +12,7 @@ import findFunctions from "./findFunctions.js";
 import generateJSDoc from "./generateJSDoc.js";
 import { isGenerated } from "./leftovers.js";
 import parse, { assertStillParses } from "./parse.js";
+import { moduleVariables } from "./returns.js";
 
 // A block with one of these at the start of a line types the code below it, so
 // it is never replaced.
@@ -37,7 +38,10 @@ function transform(
   const bom = source.startsWith("\uFEFF") ? "\uFEFF" : "";
   const text = source.slice(bom.length);
   const ast = parse(text, filename);
-  const file = readFile(text, ast.comments);
+  const file = {
+    ...readFile(text, ast.comments),
+    variables: moduleVariables(ast.program),
+  };
   const edits = [];
   let added = 0;
   let replaced = 0;

@@ -1,4 +1,5 @@
 import { commentsWithin } from "./comments.js";
+import { isNode } from "./nodes.js";
 
 const IDENTIFIER = /^[\p{ID_Start}$_][\p{ID_Continue}$\u200C\u200D]*$/u;
 
@@ -194,10 +195,6 @@ function openerEnd(node, key) {
     return node.directives?.at(-1)?.end;
   }
   return node.directives?.at(-1)?.end ?? node.start;
-}
-
-function isNode(value) {
-  return typeof value?.type === "string";
 }
 
 export default findFunctions;

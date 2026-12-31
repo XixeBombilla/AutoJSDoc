@@ -2,6 +2,7 @@
 // comments and on one line. Each function gives `undefined` when a type can't be
 // copied safely, so the caller writes `any`.
 import { commentsWithin } from "./comments.js";
+import { isNode } from "./nodes.js";
 
 const LINE_BREAK = /[\n\r\u2028\u2029]/;
 const COMMENT_END = "*/";
@@ -16,8 +17,6 @@ const COMPOUND = new Set([
   "TSTypeOperator",
   "TSUnionType",
 ]);
-
-const isNode = (value) => typeof value?.type === "string";
 
 /** `root` and every node below it. */
 function nodesOf(root) {

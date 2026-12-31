@@ -15,7 +15,7 @@ function generateJSDoc(file, { node: func, name: functionName }) {
     const declared = func.returnType?.typeAnnotation;
     const type = declared
       ? returnText(file, declared) ?? "any"
-      : inferReturnType(func, entries);
+      : inferReturnType(func, entries, file.variables);
     returns.push(` * @returns {${type}} - The result of ${functionName}.`);
   }
 

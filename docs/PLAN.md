@@ -17,8 +17,8 @@ Each task is small enough for one builder session.
 | T8 | Use declared TypeScript types | T7 | — | builder | done |
 | T9 | Return type inference | T8 | — | builder | done |
 | T10 | `--all-functions` flag | T9 | — | builder | done |
-| T9b | Fix the T7 and T9 review findings | T10 | — | builder | in_progress |
-| T11 | CLI output, errors, version and package metadata | T9b | — | builder | todo |
+| T9b | Fix the T7 and T9 review findings | T10 | — | builder | done |
+| T11 | CLI output, errors, version and package metadata | T9b | — | builder | in_progress |
 | T12 | Several files and safe writes | T11 | — | builder | todo |
 | T13 | @babel/parser 8 and the new Node minimum | T12 | — | builder | todo |
 | T14 | commander 15, drop `typescript` from runtime | T13 | — | builder | todo |
