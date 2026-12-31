@@ -1,5 +1,6 @@
 // The `@param` entries of a function: one per parameter, plus one per property
 // of a destructured object.
+import { membersOf, restText, typeText } from "./types.js";
 
 // Words a name may start with, per type. leftovers.js keeps its own, looser copy
 // of the 1.x rules.
@@ -83,8 +84,8 @@ function printDefault(node) {
 }
 
 /** `name`, `[name]` or `[name=default]`. */
-function labelFor(name, fallback) {
-  if (!fallback) return name;
+function labelFor(name, fallback, optional) {
+  if (!fallback) return optional ? `[${name}]` : name;
   const value = printDefault(fallback);
   return value === undefined ? `[${name}]` : `[${name}=${value}]`;
 }
@@ -101,36 +102,64 @@ function keyName({ key, computed }) {
 
 /**
  * The entries for one binding called `name`. `guessFrom` is the word to guess a
- * type from: the parameter's or property's own name.
+ * type from: the parameter's or property's own name. `member` is set below a
+ * declared type, and holds what it says about the property: a guess could
+ * contradict it, so what can't be read there is `any`.
  */
-function describe(pattern, name, guessFrom) {
+function describe(file, pattern, name, guessFrom, member) {
   const fallback =
     pattern.type === "AssignmentPattern" ? pattern.right : undefined;
   const target = fallback ? pattern.left : pattern;
-  const label = labelFor(name, fallback);
+  const label = labelFor(name, fallback, target.optional || member?.optional);
 
-  if (target.type === "ArrayPattern") return [{ type: "Array", name, label }];
+  const declared = target.typeAnnotation?.typeAnnotation ?? member?.type;
+  // The declared type if there is one, else `guess`, unless below one.
+  const typeOr = (guess) => {
+    if (declared) return typeText(file, declared) ?? "any";
+    if (member) return member.isMethod ? "Function" : "any";
+    return guess();
+  };
+
+  if (target.type === "ArrayPattern") {
+    return [{ type: typeOr(() => "Array"), name, label }];
+  }
   if (target.type !== "ObjectPattern") {
-    const type = typeFromDefault(fallback) ?? typeFromName(guessFrom);
+    const type = typeOr(
+      () => typeFromDefault(fallback) ?? typeFromName(guessFrom)
+    );
     return [{ type, name, label }];
   }
 
   // A rest element has no property name of its own, so it gets no line.
+  const members = membersOf(declared, keyName);
   const properties = target.properties.flatMap((property) => {
     const key =
       property.type === "ObjectProperty" ? keyName(property) : undefined;
     return key === undefined
       ? []
-      : describe(property.value, `${name}.${key}`, key);
+      : describe(
+          file,
+          property.value,
+          `${name}.${key}`,
+          key,
+          members.get(key) ?? (declared || member ? {} : undefined)
+        );
   });
-  return [{ type: "Object", name, label }, ...properties];
+  return [{ type: typeOr(() => "Object"), name, label }, ...properties];
+}
+
+/** The entry for `...name`: the type is that of each argument. */
+function describeRest(file, rest, name) {
+  const declared = rest.typeAnnotation?.typeAnnotation;
+  const type = (declared && restText(file, declared)) ?? "any";
+  return { type: `...${type}`, name, label: name };
 }
 
 /**
  * `{ type, name, label }` for each line. A parameter without a name of its own
  * is called `param` plus its position, not counting a TypeScript `this`.
  */
-function describeParams(params) {
+function describeParams(file, params) {
   return params
     .map((param) =>
       param.type === "TSParameterProperty" ? param.parameter : param
@@ -144,8 +173,8 @@ function describeParams(params) {
       const name =
         binding.type === "Identifier" ? binding.name : `param${position}`;
 
-      if (rest) return [{ type: "...any", name, label: name }];
-      return describe(target, name, name);
+      if (rest) return [describeRest(file, param, name)];
+      return describe(file, target, name, name);
     });
 }
 

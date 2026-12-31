@@ -29,14 +29,76 @@ const DIRECTIVE =
 const WORD_NAME = String.raw`[\p{ID_Start}$_][\p{ID_Continue}$\u200C\u200D]*`;
 const DEFAULT = String.raw`(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|-?(?:\d|\.\d)[\w.+-]*|${WORD_NAME}|\{\}|\[\])`;
 const PATH = String.raw`${WORD_NAME}(?:\.(?:${WORD_NAME}|\d+))*`;
-const PARAM_TYPE = String.raw`(?:\.\.\.any|any|number|string|boolean|bigint|RegExp|Object|Array|Function)`;
+// The types a block may name without the source declaring them.
+const PARAM_TYPE = /^(?:\.\.\.any|any|number|string|boolean|bigint|RegExp|Object|Array|Function)$/;
 const PARAM_LINE = new RegExp(
-  String.raw`^ \* @param \{${PARAM_TYPE}\} (?:(?<plain>${PATH})|\[(?<optional>${PATH})(?:=${DEFAULT})?\]) - (?<name>${PATH}) of the (?<owner>\S+) function\.$`,
+  String.raw`^ \* @param \{(?<type>.+)\} (?:(?<plain>${PATH})|\[(?<optional>${PATH})(?:=${DEFAULT})?\]) - (?<name>${PATH}) of the (?<owner>\S+) function\.$`,
   "u"
 );
 
+const QUOTED = /(["'`])(?:\\.|(?!\1)[^\\])*\1/g;
+
+/** Type text without comments, leading `|`, or spacing that means nothing. */
+function squash(text) {
+  return text
+    .replace(/;/g, " ")
+    .replace(/\s+/g, " ")
+    .replace(/ (?![\w$])|(?<![\w$]) /g, "")
+    .replace(/,(?=[>)\]}]|$)/g, "")
+    .replace(/(^|[<([{:,=>?])[|&]/g, "$1");
+}
+
+/** The text of every type a TS source declares, from a parse of our own. */
+function declaredTypes(source, filename) {
+  const types = new Set();
+  if (!/\.([mc]?ts|tsx)$/i.test(filename ?? "")) return types;
+
+  const text = source.replace(/^\uFEFF/, "");
+  const ast = read(text, filename);
+  // Comments blanked out, so positions stay the same.
+  let code = text;
+  for (const { start, end } of ast.comments) {
+    code = code.slice(0, start) + " ".repeat(end - start) + code.slice(end);
+  }
+
+  const nodes = [ast.program];
+  for (const node of nodes) {
+    if (node.type.startsWith("TS")) {
+      types.add(squash(code.slice(node.start, node.end).trim()));
+    }
+    for (const value of Object.values(node)) {
+      for (const child of [value].flat()) {
+        if (typeof child?.type === "string") nodes.push(child);
+      }
+    }
+  }
+  return types;
+}
+
+/**
+ * Whether `type` is a copy of a declared one that can't end or break the
+ * comment: braces balance, and strings are exactly as in the source.
+ */
+function isDeclared(type, { source, types }) {
+  let depth = 0;
+  for (const [brace] of type.matchAll(/[{}]/g)) {
+    depth += brace === "{" ? 1 : -1;
+    if (depth < 0) return false;
+  }
+  if (depth !== 0 || type.includes("*/") || /\\[{}]/.test(type)) return false;
+  if ((type.match(QUOTED) ?? []).some((quoted) => !source.includes(quoted))) {
+    return false;
+  }
+  const rest = type.startsWith("...") ? type.slice(3) : undefined;
+  if (rest === undefined) return types.has(squash(type));
+  // `Array<A | B>` gives `...(A | B)`.
+  return [rest, rest.replace(/^\((.*)\)$/, "$1")].some((element) =>
+    types.has(squash(element))
+  );
+}
+
 /** Fail unless every line of a new block is one the tool may write. */
-function assertWellFormed(block) {
+function assertWellFormed(block, declared) {
   const [open, description, ...rest] = block
     .split(new RegExp(BREAK))
     .map((line, index) => (index === 0 ? line : line.replace(/^\s*/, " ")));
@@ -45,9 +107,14 @@ function assertWellFormed(block) {
   const name = description?.match(
     /^ \* (\S+) - Automatically generated function description\.$/
   )?.[1];
-  const owner = returns?.match(
-    /^ \* @returns \{\w+\} - The result of (\S+)\.$/
-  )?.[1];
+  const result = returns?.match(
+    /^ \* @returns \{(?<type>.+)\} - The result of (?<owner>\S+)\.$/
+  )?.groups;
+  const owner =
+    result &&
+    (/^\w+$/.test(result.type) || isDeclared(result.type, declared))
+      ? result.owner
+      : undefined;
 
   assert.ok(
     open === "/**" && close === " */" && name !== undefined && owner === name,
@@ -57,6 +124,7 @@ function assertWellFormed(block) {
     const found = line.match(PARAM_LINE)?.groups;
     assert.ok(
       found &&
+        (PARAM_TYPE.test(found.type) || isDeclared(found.type, declared)) &&
         (found.plain ?? found.optional) === found.name &&
         found.name !== "undefined" &&
         found.owner === name,
@@ -302,8 +370,9 @@ function assertDirectivesAdjacent(source, output) {
 export function compareBlocks(
   source,
   output,
-  { overwrite = false, replaces = [], removes = [], moves = [] } = {}
+  { filename, overwrite = false, replaces = [], removes = [], moves = [] } = {}
 ) {
+  const declared = { source, types: declaredTypes(source, filename) };
   if (!overwrite) removes = moves = [];
   const regions = removalRegions(source, removes, moves);
   let region = 0;
@@ -353,7 +422,7 @@ export function compareBlocks(
         !(gap && output.startsWith(old, after + gap.length));
       const style = assertLaidOut(source, output, j, block);
       const { eol, indent } = style;
-      assertWellFormed(block);
+      assertWellFormed(block, declared);
       assert.ok(!followsExport(output, j), "a block written after export");
       assertAboveItsFunction(output, after, block, {
         inserted: !isReplacement,
@@ -398,8 +467,8 @@ export function compareBlocks(
   return { inserted, replaced };
 }
 
-/** The code's structure without positions or comments, and its error count. */
-function shape(code, filename) {
+/** The reading of `code` with the fewest errors. */
+function read(code, filename) {
   const typescript = /\.[mc]?tsx?$/i.test(filename);
   const jsx = !/\.[mc]?ts$/i.test(filename);
   let best;
@@ -432,6 +501,12 @@ function shape(code, filename) {
     }
   }
   if (!best) throw failure;
+  return best;
+}
+
+/** The code's structure without positions or comments, and its error count. */
+function shape(code, filename) {
+  const best = read(code, filename);
 
   const ignored = new Set(["start", "end", "loc", "comments", "extra", "errors"]);
   const json = JSON.stringify(best.program, (key, value) => {
@@ -452,6 +527,7 @@ export function assertSafe(
 ) {
   const result = transform(source, { filename, overwrite });
   const found = compareBlocks(source, result.code, {
+    filename,
     overwrite,
     replaces,
     removes,

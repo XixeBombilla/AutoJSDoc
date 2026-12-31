@@ -12,7 +12,6 @@ import {
   block,
   document,
   documentedNames,
-  paramTypes,
   returnType,
   runCli,
   spawnCli,
@@ -23,16 +22,6 @@ const EMPTY = "function a() {}\n";
 const EMPTY_BLOCK = block("a");
 
 describe("types", () => {
-  test("KNOWN-BAD A7: declared TypeScript types are ignored", () => {
-    const output = document(
-      "function a(x: string, y: number): boolean { return y > 0; }\n",
-      { name: "input.ts" }
-    );
-
-    assert.deepEqual(paramTypes(output), { x: "any", y: "any" });
-    assert.equal(returnType(output), "number");
-  });
-
   for (const [title, source, type] of [
     ["a call", "function f() { return g(); }", "number"],
     ["a comparison", "function f(x) { return x === 1; }", "number"],

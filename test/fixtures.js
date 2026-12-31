@@ -184,4 +184,31 @@ export const fixtures = [
   ["mixed line endings", "a.js", "const x = 1;\r\nfunction a() {}\nfoo();\r\n"],
   ["lone CR", "a.js", "const x = 1;\rfunction a() {}\r"],
   ["U+2028 endings", "a.js", "const x = 1;\u2028  function a() {}\u2028"],
+  [
+    "generics, overloads, unions, mapped and conditional types",
+    "a.ts",
+    `export type Getters<T> = { [K in keyof T]: () => T[K] };
+export function pick(a: string): string;
+export function pick(a: number): number;
+export function pick<K extends keyof User>(a: User, key: K): User[K] {}
+export async function load<T extends { id: string }>(
+  ids: ReadonlyArray<T["id"]>,
+  { retries = 3, onError }: {
+    retries?: number // attempts
+    onError?: (error: unknown) => void
+  } = {},
+): Promise<Map<T["id"], T>> {}
+export default function merge<A, B>(
+  left: A,
+  ...rest: Array<Partial<B> | B>
+): A extends string
+  ? { [K in keyof B]?: B[K] }
+  : \`\${number}px\` {}
+function unwrap<T>(
+  value:
+    | T
+    | Promise<T>,
+): asserts value is T {}
+`,
+  ],
 ];

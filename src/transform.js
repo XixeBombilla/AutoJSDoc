@@ -73,7 +73,7 @@ function documentFunction(file, found, overwrite) {
   const unchanged = { edits: [], added: 0, replaced: 0 };
   if (!overwrite && (doc || inner.length > 0)) return unchanged;
 
-  const block = `/*${generateJSDoc(node)}*/`;
+  const block = `/*${generateJSDoc(file, node)}*/`;
   if (!overwrite) {
     const edits = [insertion(file, insertAt, block)];
     return { ...unchanged, edits, added: 1 };

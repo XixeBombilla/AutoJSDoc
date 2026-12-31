@@ -14,8 +14,8 @@ Each task is small enough for one builder session.
 | T5 | Exported functions and blocks v1 left behind | T4 | — | builder | done |
 | T6 | Clean block formatting, new golden output | T5 | — | builder | done |
 | T7 | Parameter shapes and stricter name guesses | T6 | — | builder | done |
-| T8 | Use declared TypeScript types | T7 | — | builder | in_progress |
-| T9 | Return type inference | T8 | — | builder | todo |
+| T8 | Use declared TypeScript types | T7 | — | builder | done |
+| T9 | Return type inference | T8 | — | builder | in_progress |
 | T10 | `--all-functions` flag | T9 | — | builder | todo |
 | T11 | CLI output, errors, version and package metadata | T10 | — | builder | todo |
 | T12 | Several files and safe writes | T11 | — | builder | todo |

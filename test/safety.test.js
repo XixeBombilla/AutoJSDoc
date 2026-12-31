@@ -237,3 +237,27 @@ describe("the safety check itself fails on damage", () => {
     });
   }
 });
+
+describe("declared types in the safety check", () => {
+  const source = "function a(x: 'b c' | { d: keyof T }) {}\n";
+  const output = (type) => `${block("a", [["x", type]])}\n${source}`;
+  const check = (type, filename = "a.ts") =>
+    compareBlocks(source, output(type), { filename });
+
+  test("accepts a type the source declares", () => {
+    check("'b c' | { d: keyof T }");
+    check("keyof T");
+  });
+
+  for (const [title, type, filename] of [
+    ["a type the source doesn't have", "Foo"],
+    ["an altered string", "'bc' | { d: keyof T }"],
+    ["joined words", "'b c' | { d: keyofT }"],
+    ["unbalanced braces", "{ d: keyof T"],
+    ["a declared type in a JS file", "keyof T", "a.js"],
+  ]) {
+    test(`rejects ${title}`, () => {
+      assert.throws(() => check(type, filename), assert.AssertionError);
+    });
+  }
+});
