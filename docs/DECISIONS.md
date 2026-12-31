@@ -2,6 +2,12 @@
 
 Newest first. One entry per decision.
 
+## 2026-12-31 — No placeholder block when an overload is already documented
+- Context: 1.x put a placeholder above the implementation although editors show the overload's own docs
+- Decision: skip the implementation when any of its overloads has JSDoc
+- Alternatives: keep 1.x behaviour
+- Decided by: human
+
 ## 2026-12-31 — `-o` keeps `@type`, `@satisfies` and `@overload` blocks
 - Context: replacing them would remove type information JavaScript users rely on
 - Decision: they count as documentation and are never replaced

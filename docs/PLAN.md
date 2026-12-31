@@ -21,6 +21,7 @@ Each task is small enough for one builder session.
 | T11 | CLI output, errors, version and package metadata | T9b | — | builder | done |
 | T10b | Fix the T10 review findings | T11 | — | builder | done |
 | T12 | Several files and safe writes | T10b | — | builder | done |
+| T12b | No placeholder on documented overloads | T12 | — | builder | in_progress |
 | T13 | @babel/parser 8 and the new Node minimum | T12 | — | builder | todo |
 | T14 | commander 15, drop `typescript` from runtime | T13 | — | builder | todo |
 | T15 | Migrate to strict TypeScript, built with `tsc` | T14 | — | builder | todo |
@@ -352,6 +353,16 @@ left after success or a simulated failure; a multi-file dry run prints code in o
 KNOWN-BAD A12 is flipped and no KNOWN-BAD test remains. Permission tests are skipped on Windows and as root.
 Risk: medium — touches users' files.
 Review: security-reviewer (file writes, symlinks)
+
+### T12b — No placeholder on documented overloads
+Closes: decision 3 of docs/qa/B2.md
+Files: src/findFunctions.js or src/transform.js (+ tests)
+Action: When any overload signature of a function already has JSDoc, don't add a block to its implementation. This covers function
+declarations, exported ones, and with `--all-functions` class methods and constructors. An implementation's own block is still
+replaced by `-o`, and a function whose overloads have no docs still gets its block above the implementation.
+Done when: tests cover each kind, documented first or later overloads, two overloaded functions in a row and a static and an
+instance method with the same name; the safety sweep passes.
+Risk: low
 
 ### T13 — @babel/parser 8 and the new Node minimum
 Closes: A14 (part)
