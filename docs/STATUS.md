@@ -2,10 +2,10 @@
 project: autojsdoc
 track: onboard
 phase: build
-current_task: T15
+current_task: T16
 needs_human: null
 blockers: []
-updated: 2026-12-31T20:46:02Z
+updated: 2026-12-31T21:57:36Z
 ---
 
 <!-- phase: idea | validation | brand | prd | plan | build | review | release | live | paused | dropped -->
@@ -19,6 +19,7 @@ T1–T12 approved. Working on branch `v2`; building T12b, then T13–T20.
 - Open: deprecate 1.x on npm after 2.0.0? (asked at the release gate)
 
 ## Recent
+- 2026-12-31 — T15: T15: strict TypeScript, built with tsc to dist/; output identical to the JS version on 1234 files; T13b drops Babel 8's false redeclaration warning
 - 2026-12-31 — T14: T14: commander 15.1.0, typescript is development-only; two runtime dependencies
 - 2026-12-31 — T13: T13: @babel/parser 8.1.9, Node ^22.18 || >=24.11; output identical to the old parser on 9400 files
 - 2026-12-31 — T12b: no placeholder on implementations whose overloads are documented; a Windows-only test fixed; 1094 tests
