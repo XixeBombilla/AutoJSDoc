@@ -1,8 +1,11 @@
-import babelParser from "@babel/parser";
+import { parse as babelParse } from "@babel/parser";
 
 // No single decorators plugin accepts both `export @dec class` and parameter
 // decorators.
 const DECORATORS = ["decorators", "decorators-legacy"];
+
+// An ES module's exports can't be replaced, so tests stand in for Babel here.
+export const babel = { parse: babelParse };
 
 /**
  * Parse `source`, which must not start with a BOM, into a Babel `File`. The file
@@ -18,7 +21,7 @@ function parse(source, filename) {
   // the first without errors wins, otherwise the one with the fewest.
   for (const options of attempts(name)) {
     try {
-      const ast = babelParser.parse(source, options);
+      const ast = babel.parse(source, options);
       if (!best || ast.errors.length < best.errors.length) best = ast;
       if (best.errors.length === 0) break;
     } catch (error) {
@@ -37,7 +40,6 @@ function attempts(name) {
   const sourceType = /\.m[jt]s$/.test(name) ? "module" : "unambiguous";
   const language = [
     "decoratorAutoAccessors",
-    "explicitResourceManagement",
     ...(typescript ? ["typescript"] : []),
     ...(jsx ? ["jsx"] : []),
   ];

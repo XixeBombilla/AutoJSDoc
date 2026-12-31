@@ -1,8 +1,7 @@
 import assert from "node:assert/strict";
-import babelParser from "@babel/parser";
 import { describe, test } from "node:test";
 import { block, documentedNames, returnType } from "./helpers.js";
-import parse, { assertStillParses } from "../src/parse.js";
+import parse, { assertStillParses, babel } from "../src/parse.js";
 import transform from "../src/transform.js";
 import { assertSafe } from "./safety.js";
 
@@ -101,9 +100,9 @@ describe("the check before output is returned", () => {
 
 describe("transform", () => {
   test("refuses output that no longer parses", (t) => {
-    const original = babelParser.parse;
+    const original = babel.parse;
     // Stands in for a bug in the editing: the edited code fails to parse.
-    t.mock.method(babelParser, "parse", (code, options) => {
+    t.mock.method(babel, "parse", (code, options) => {
       if (code.includes("Automatically generated")) throw new SyntaxError("x");
       return original(code, options);
     });

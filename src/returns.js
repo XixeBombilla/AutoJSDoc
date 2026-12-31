@@ -106,8 +106,8 @@ function isDefinition(init) {
   }
   if (!value) return false;
   if (value.type === "CallExpression") {
-    const { type, name } = value.callee;
-    return type === "Import" || name === "require";
+    const { name } = value.callee;
+    return name === "require";
   }
   return /^(Arrow|Function|Class|Import).*Expression$/.test(value.type);
 }
