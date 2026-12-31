@@ -434,3 +434,18 @@ Neither blocks T1.
 - Everything under "Behaviour to keep" in AUDIT.md still works, except the golden output changes from A19 and A8.
 - No run changes anything except a function's own JSDoc block, and existing blocks change only with `-o`.
 - The packed 2.0.0 tarball installs and runs in an empty folder, ready for the human to approve publishing.
+
+## Proposed addition: GitHub Action for pull requests (not approved yet)
+Idea from the human, 2026-12-31: a workflow that fixes missing JSDoc on pull requests.
+
+| ID | Task | Depends on |
+|---|---|---|
+| T19 | `--check`: write nothing, list functions without JSDoc as file and line, exit 1 if there are any | T12 |
+| T20 | `action.yml` in this repo with two modes, `fix` and `check`, plus an example workflow in the README | T14, T19 |
+
+- Runs only on the JS and TS files the pull request changed. Never uses `-o`, so existing docs are never replaced.
+- `fix` commits the new blocks to the pull request's branch. Pull requests from forks get `check` instead, because their
+  token can't write; `pull_request_target` is not used, since it would give a fork's code write access.
+- A commit made with the default token doesn't start other workflows, so required checks may need a re-run. Documented.
+- File names come from the pull request, so they're untrusted: pass them without going through a shell string.
+- Needs `security-reviewer`. The action can only be used by others once 2.0.0 is on npm and the repo is tagged.
