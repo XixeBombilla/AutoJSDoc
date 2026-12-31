@@ -17,7 +17,8 @@ Each task is small enough for one builder session.
 | T8 | Use declared TypeScript types | T7 | — | builder | done |
 | T9 | Return type inference | T8 | — | builder | done |
 | T10 | `--all-functions` flag | T9 | — | builder | in_progress |
-| T11 | CLI output, errors, version and package metadata | T10 | — | builder | todo |
+| T9b | Fix the T7 and T9 review findings | T10 | — | builder | todo |
+| T11 | CLI output, errors, version and package metadata | T9b | — | builder | todo |
 | T12 | Several files and safe writes | T11 | — | builder | todo |
 | T13 | @babel/parser 8 and the new Node minimum | T12 | — | builder | todo |
 | T14 | commander 15, drop `typescript` from runtime | T13 | — | builder | todo |
@@ -269,6 +270,21 @@ Done when: tests cover each rule, returns inside `if`, `switch`, `try` and loops
 (`void`), no return (`void`), async without return (`Promise<void>`), and a declared `Promise<T>` not wrapped twice.
 Array, Object and Function results are unchanged. The only golden change is `sorting` to `{any}`. KNOWN-BAD A8 is flipped.
 Risk: medium — falling off the end of a function isn't detected; accepted and documented in T17.
+
+### T9b — Fix the T7 and T9 review findings
+Closes: A6, A8, A16 (review fixes)
+Files: src/returns.js, src/params.js (+ tests)
+Action and done when, each with a failing test first:
+- A parameter guessed as `string` from its name only matters as a direct operand of `+`: it never reaches a return type through
+  conditionals, logical or sequence expressions, and not at all once it is reassigned.
+- Reassignment includes writes in nested functions and `for (x in …)` / `for (x of …)` targets.
+- Numeric property keys get no line: `param0.0` is invalid JSDoc.
+- The name guess is used only without a default, or when the default is `undefined` or an identifier. Any other default that shows
+  no type of its own, `null` included, gives `any`.
+- `paramN` never repeats the name of a real parameter, and a key destructured twice gets one line.
+- `new X()` gives `any` when `X` is a module-level variable that isn't a class, function or import.
+- Shared literal types and node test live in one place.
+Accepted: a `return` in `finally` is listed next to the `try` one (too wide, not wrong).
 
 ### T10 — `--all-functions` flag
 Closes: A9 (flag)
