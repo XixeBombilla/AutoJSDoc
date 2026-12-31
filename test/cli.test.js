@@ -1,10 +1,13 @@
 // Behaviour of v1 that must be kept. Current bugs live in known-bad.test.js.
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
+  BANNER,
+  CLI_PATH,
   block,
   document,
   documentedNames,
@@ -14,6 +17,7 @@ import {
   spawnCli,
   withTempDir,
 } from "./helpers.js";
+import { v1Block } from "./v1.js";
 
 const example = (name) =>
   fileURLToPath(new URL(`../examples/${name}`, import.meta.url));
@@ -34,9 +38,7 @@ describe("command line", () => {
 
     assert.equal(result.status, 0);
     assert.equal(result.output, `${ADD_BLOCK}\n${ADD}`);
-    // Either stream: which one carries status messages is finding A10.
-    const messages = result.stdout + result.stderr;
-    assert.ok(messages.includes(`JSDoc comments added to ${result.file}`));
+    assert.ok(result.stderr.includes(`JSDoc comments added to ${result.file}`));
   });
 
   test("resolves a relative path against the working directory", () => {
@@ -120,6 +122,145 @@ describe("command line", () => {
       assert.equal(result.output, "function (\n");
     }
   });
+});
+
+describe("messages", () => {
+  const report = (source, args = []) => {
+    const result = runCli(source, { args });
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stdout, "");
+    assert.ok(result.stderr.startsWith(BANNER));
+    return { ...result, message: result.stderr.slice(BANNER.length) };
+  };
+
+  test("success counts what is new and what was replaced", () => {
+    const { message, file } = report(`/** Mine. */\n${ADD}function b() {}\n`, [
+      "-o",
+    ]);
+
+    assert.equal(
+      message,
+      `✅ JSDoc comments added to ${file}: 1 new, 1 replaced\n`
+    );
+  });
+
+  test("a run that only replaces does not claim to have added", () => {
+    const { message, file } = report(`/** Mine. */\n${ADD}`, ["-o"]);
+
+    assert.equal(message, `✅ JSDoc comments replaced in ${file}: 1 replaced\n`);
+  });
+
+  test("a run that only removes 1.x leftovers says so", () => {
+    const leftover = v1Block("add", ["a", "b"], "number");
+    const source = `${ADD_BLOCK}\n${ADD.replace("function ", `function ${leftover}\n`)}`;
+
+    const { message, file, output } = report(source, ["-o"]);
+
+    assert.equal(output, `${ADD_BLOCK}\n${ADD}`);
+    assert.equal(
+      message,
+      `✅ Old generated comments removed from ${file}: 1 old removed\n`
+    );
+  });
+
+  test("-o that writes back the same code reports no changes", () => {
+    const { message, file } = report(`${ADD_BLOCK}\n${ADD}`, ["-o"]);
+
+    assert.equal(message, `No changes to ${file}\n`);
+  });
+
+  test("a dry run says the file was not written", () => {
+    const changed = runCli(ADD, { args: ["--dry-run"] });
+    const same = runCli("const x = 1;\n", { args: ["--dry-run"] });
+
+    assert.equal(
+      changed.stderr,
+      `${BANNER}Dry run: ${changed.file} not written (1 new)\n`
+    );
+    assert.equal(same.stderr, `${BANNER}Dry run: no changes to ${same.file}\n`);
+    assert.equal(same.stdout, "const x = 1;\n");
+  });
+
+  test("errors the parser recovered from are warned about", () => {
+    const source = "let a = 1;\nlet a = 2;\nlet a = 3;\nfunction f() {}\n";
+
+    const result = runCli(source);
+
+    assert.equal(result.status, 0);
+    assert.ok(
+      result.stderr.includes(
+        `Warning: ${result.file}:2:5 Identifier 'a' has already been declared. (and 1 more)\n`
+      ),
+      result.stderr
+    );
+  });
+});
+
+describe("output and failures", () => {
+  test("--dry-run prints exactly the bytes a normal run writes", () => {
+    for (const source of [ADD, `\uFEFF${ADD.replaceAll("\n", "\r\n")}`, "x()"]) {
+      const written = document(source);
+
+      const dry = runCli(source, { args: ["--dry-run"] });
+
+      assert.equal(dry.stdout, written);
+    }
+  });
+
+  test("a dry run of more than 1 MB through a pipe is complete", () => {
+    const source = `// ${"x".repeat(2_000_000)}\n${ADD}`;
+
+    withTempDir((dir) => {
+      const file = path.join(dir, "big.js");
+      fs.writeFileSync(file, source);
+
+      const result = spawnCli([file, "--dry-run"], { maxBuffer: 2 ** 24 });
+
+      assert.equal(result.status, 0);
+      assert.equal(result.stdout.length, source.length + ADD_BLOCK.length + 1);
+      assert.ok(result.stdout.endsWith(ADD));
+    });
+  });
+
+  test("a reader that stops early causes no stack trace", () => {
+    withTempDir((dir) => {
+      const file = path.join(dir, "big.js");
+      fs.writeFileSync(file, `// ${"x".repeat(2_000_000)}\n${ADD}`);
+      const script = '"$0" "$1" "$2" --dry-run | head -c 1';
+
+      const result = spawnSync(
+        "sh",
+        ["-c", script, process.execPath, CLI_PATH, file],
+        { encoding: "utf8", timeout: 30_000 }
+      );
+
+      assert.doesNotMatch(result.stderr, /EPIPE|^\s+at /m);
+    });
+  });
+
+  const noPermissions =
+    process.platform === "win32" || process.getuid?.() === 0;
+
+  for (const [title, mode, args] of [
+    ["an unreadable file", 0o000, []],
+    ["a read-only file", 0o444, []],
+  ]) {
+    test(`${title} is a one-line error`, { skip: noPermissions }, () => {
+      withTempDir((dir) => {
+        const file = path.join(dir, "input.js");
+        fs.writeFileSync(file, ADD, { mode });
+
+        const result = spawnCli([file, ...args]);
+
+        assert.equal(result.status, 1);
+        assert.ok(
+          result.stderr.endsWith(`Error: Permission denied - ${file}\n`),
+          result.stderr
+        );
+        assert.doesNotMatch(result.stderr, /^\s+at /m);
+      });
+    });
+  }
 });
 
 describe("languages", () => {

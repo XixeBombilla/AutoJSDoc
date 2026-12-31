@@ -4,11 +4,8 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { describe, test } from "node:test";
-import { fileURLToPath, pathToFileURL } from "node:url";
-import { spawnSync } from "node:child_process";
 import {
   BANNER,
-  CLI_PATH,
   block,
   document,
   documentedNames,
@@ -29,7 +26,7 @@ describe("reach", () => {
 
     assert.equal(result.status, 0);
     assert.deepEqual(documentedNames(result.output), []);
-    assert.match(result.stdout, /JSDoc comments added/);
+    assert.match(result.stderr, /^No changes to /m);
   });
 
   test("A9: --all-functions documents them", () => {
@@ -41,34 +38,38 @@ describe("reach", () => {
 });
 
 describe("output and errors", () => {
-  test("KNOWN-BAD A10: --dry-run puts the banner and an extra newline on stdout", () => {
+  test("A10: --dry-run puts only the code on stdout, status on stderr", () => {
     const result = runCli(EMPTY, { args: ["--dry-run"] });
 
-    assert.equal(result.stdout, `${BANNER}${EMPTY_BLOCK}\n${EMPTY}\n`);
-    assert.equal(result.stderr, "");
+    assert.equal(result.stdout, `${EMPTY_BLOCK}\n${EMPTY}`);
+    assert.ok(result.stderr.startsWith(BANNER));
   });
 
   for (const name of ["input.js", "input.ts"]) {
-    test(`KNOWN-BAD A11: a syntax error in ${name} prints a stack trace`, () => {
+    test(`A11: a syntax error in ${name} is one line with its position`, () => {
       const result = runCli("function (\n", { name });
 
       assert.equal(result.status, 1);
-      assert.match(result.stderr, /^\s+at /m);
+      assert.equal(result.stdout, "");
+      assert.equal(result.stderr, `Error: ${result.file}:1:10 Unexpected token\n`);
+      assert.equal(result.output, "function (\n");
     });
   }
 
-  test("KNOWN-BAD A11: success is reported when nothing was added", () => {
+  test("A11: nothing to add says so and exits 0", () => {
     const result = runCli("const x = 1;\n");
 
-    assert.match(result.stdout, /JSDoc comments added/);
+    assert.equal(result.status, 0);
+    assert.equal(result.stdout, "");
+    assert.equal(result.stderr, `${BANNER}No changes to ${result.file}\n`);
   });
 
-  test("KNOWN-BAD A11: a folder prints a stack trace", () => {
+  test("A11: a folder is a one-line error", () => {
     withTempDir((dir) => {
       const result = spawnCli([dir]);
 
       assert.equal(result.status, 1);
-      assert.match(result.stderr, /EISDIR[\s\S]*^\s+at /m);
+      assert.equal(result.stderr, `Error: ${dir} is a folder, not a file.\n`);
     });
   });
 
@@ -108,32 +109,24 @@ describe("package", () => {
     fs.readFileSync(new URL("../package.json", import.meta.url), "utf8")
   );
 
-  test("KNOWN-BAD A17: --version is behind package.json", () => {
+  test("A17: --version matches package.json", () => {
     const result = spawnCli(["--version"]);
 
-    assert.equal(result.stdout, `${BANNER}1.0.0\n`);
-    assert.notEqual(manifest.version, "1.0.0");
+    assert.equal(result.stdout, `${manifest.version}\n`);
+    assert.equal(result.stderr, "");
   });
 
-  test("KNOWN-BAD A17: importing the main module runs the CLI", () => {
-    const main = fileURLToPath(new URL(`../${manifest.main}`, import.meta.url));
-    assert.equal(main, CLI_PATH);
-    const script = `await import(${JSON.stringify(pathToFileURL(main).href)})`;
-
-    const result = spawnSync(
-      process.execPath,
-      ["--input-type=module", "-e", script],
-      { encoding: "utf8" }
-    );
-
-    assert.equal(result.status, 1);
-    assert.ok(result.stdout.startsWith(BANNER));
-    assert.match(result.stderr, /missing required argument/);
+  test("A17: there is no main module to import", () => {
+    assert.equal(manifest.main, undefined);
+    assert.equal(manifest.exports, undefined);
   });
 
-  test("KNOWN-BAD A17: metadata fields are missing", () => {
-    for (const field of ["files", "repository", "bugs", "homepage"]) {
-      assert.equal(manifest[field], undefined, field);
-    }
+  test("A17: metadata points at the repository and lists the files", () => {
+    const url = "https://github.com/XixeBombilla/AutoJSDoc";
+
+    assert.equal(manifest.repository.url, `git+${url}.git`);
+    assert.equal(manifest.bugs.url, `${url}/issues`);
+    assert.equal(manifest.homepage, `${url}#readme`);
+    assert.deepEqual(manifest.files, ["bin", "src"]);
   });
 });

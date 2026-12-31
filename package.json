@@ -3,7 +3,18 @@
   "version": "1.0.1",
   "description": "CLI tool for auto-generating JSDoc comments in JavaScript and TypeScript files",
   "author": "Gize Bonilla",
-  "main": "bin/cli.js",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/XixeBombilla/AutoJSDoc.git"
+  },
+  "bugs": {
+    "url": "https://github.com/XixeBombilla/AutoJSDoc/issues"
+  },
+  "homepage": "https://github.com/XixeBombilla/AutoJSDoc#readme",
+  "files": [
+    "bin",
+    "src"
+  ],
   "bin": {
     "autojsdoc": "bin/cli.js"
   },

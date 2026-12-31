@@ -29,6 +29,10 @@ const typesCode = ({ value }) => TYPE_TAG.test(value);
  * byte. `filename` only selects the language. `added` counts new blocks,
  * `replaced` counts functions whose block was overwritten with `overwrite`,
  * which also takes out the blocks 1.x left behind.
+ *
+ * Only when there are any: `removed` counts those leftovers, `identical` the
+ * replaced blocks that read the same as before, and `errors` lists what the
+ * parser recovered from.
  */
 function transform(
   source,
@@ -45,6 +49,8 @@ function transform(
   const edits = [];
   let added = 0;
   let replaced = 0;
+  let removed = 0;
+  let identical = 0;
 
   const functions = findFunctions(file, ast.program, { allFunctions });
   const statements = new Set(functions.map(({ statement }) => statement.start));
@@ -53,9 +59,16 @@ function transform(
     edits.push(...change.edits);
     added += change.added;
     replaced += change.replaced;
+    removed += change.removed ?? 0;
+    identical += change.same ? 1 : 0;
   }
 
-  if (edits.length === 0) return { code: source, added, replaced };
+  const extra = {
+    ...(removed > 0 && { removed }),
+    ...(identical > 0 && { identical }),
+    ...(ast.errors.length > 0 && { errors: ast.errors }),
+  };
+  if (edits.length === 0) return { code: source, added, replaced, ...extra };
 
   // The edits of a function nested in another's signature come in between.
   const code = applyEdits(
@@ -63,7 +76,7 @@ function transform(
     edits.sort((a, b) => a.start - b.start)
   );
   assertStillParses(ast, code, filename);
-  return { code: bom + code, added, replaced };
+  return { code: bom + code, added, replaced, ...extra };
 }
 
 /**
@@ -127,15 +140,18 @@ function documentFunction(file, found, { overwrite, statements }) {
         !isAbove(file, comment, statements))
   );
   const edits = removals(file, taken);
+  const removed = taken.length - (moved ? 1 : 0);
 
-  if (doc && (locked || typesCode(doc))) return { ...unchanged, edits };
-  edits.push(
-    doc
-      ? replacement(file, doc, block, statement.start)
-      : insertion(file, insertAt, block)
-  );
+  if (doc && (locked || typesCode(doc))) {
+    return { ...unchanged, edits, removed };
+  }
+  const edit = doc
+    ? replacement(file, doc, block, statement.start)
+    : insertion(file, insertAt, block);
+  edits.push(edit);
   const replaced = doc || moved ? 1 : 0;
-  return { edits, added: 1 - replaced, replaced };
+  const same = file.source.slice(edit.start, edit.end) === edit.text;
+  return { edits, added: 1 - replaced, replaced, removed, same };
 }
 
 export default transform;
