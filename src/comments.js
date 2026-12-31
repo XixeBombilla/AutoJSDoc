@@ -1,7 +1,8 @@
 // Finds a function's JSDoc among the comments, and edits the source string
 // around it. Everything outside the edits stays byte for byte.
 
-const LINE_BREAK = /\r\n|[\n\r\u2028\u2029]/;
+import { LINE_BREAK } from "./nodes.js";
+
 const WORD = /[\p{ID_Continue}$\u200C\u200D]/u;
 
 // Comments that act on the line after them, so must stay next to the code.

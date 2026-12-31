@@ -2,23 +2,24 @@
 project: autojsdoc
 track: onboard
 phase: build
-current_task: T12
-needs_human: null
+current_task: null
+needs_human: { type: qa, summary: "Review T7–T12 (docs/qa/B2.md), plus two decisions: overloads, push a branch", since: "2026-12-31T17:58:55Z" }
 blockers: []
-updated: 2026-12-31T09:15:19Z
+updated: 2026-12-31T17:58:54Z
 ---
 
 <!-- phase: idea | validation | brand | prd | plan | build | review | release | live | paused | dropped -->
 <!-- needs_human: null, or { type: approval|decision|qa|question, summary: "...", since: "<ISO>" } -->
 
 ## Now
-T1–T6 approved. Building T7–T12, then the second review stop.
+T7–T12 built, reviewed and committed. Waiting for the human review (docs/qa/B2.md).
 
 ## Next
-- Finish T7–T12 in order, then group review and human review
-- Still to answer at that stop: overloads (docs/qa/B1.md step 4); push a branch so CI runs
+- After approval: T13–T16, T19, T20, T17, T18
+- Nothing is pushed; CI has never run (Windows, Linux, Node 22/24/26 unverified)
 
 ## Recent
+- 2026-12-31 — T12: several files per run, safe writes, hostile names escaped; group review 0 critical, 0 high; 1063 tests
 - 2026-12-31 — T10b: code stays under its line directives; semicolon-first docs, section headers and more typing blocks respected; 1001 tests
 - 2026-12-31 — T11: stdout carries only code, short errors, correct --version, package metadata; 940 tests
 - 2026-12-31 — T9b: 14 wrong or invalid types from the T7 and T9 review fixed; 929 tests. Accepted: new X() from a variable inside an enclosing function still prints X

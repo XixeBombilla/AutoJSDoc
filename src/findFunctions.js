@@ -1,7 +1,5 @@
 import { commentsWithin } from "./comments.js";
-import { isNode } from "./nodes.js";
-
-const IDENTIFIER = /^[\p{ID_Start}$_][\p{ID_Continue}$\u200C\u200D]*$/u;
+import { IDENTIFIER, isNode } from "./nodes.js";
 
 const FUNCTION_VALUES = new Set([
   "ArrowFunctionExpression",
@@ -65,14 +63,16 @@ function held(node, parent) {
     const named = left.type === "Identifier";
     if (operator !== "=" || !value) return undefined;
     if (!named && left.type !== "MemberExpression") return undefined;
-    const key = named ? left : left.property;
+    // `module.exports = …` is the module's value, not a function called `exports`.
+    const whole =
+      left.object?.name === "module" && left.property.name === "exports";
+    const key = named ? left : whole ? undefined : left.property;
     return { node: value, key, computed: left.computed, outside: [left] };
   }
 
   const { key, computed } = node;
   const decorators = node.decorators ?? [];
   if (METHODS.has(type)) {
-    // TypeScript overloads and abstract members have no body and another type.
     return { node, key, computed, outside: decorators };
   }
 
@@ -142,6 +142,7 @@ function findFunctions(file, program, { allFunctions = false } = {}) {
     let below = inner;
     const match = held(inner, declaration ? node : parent);
 
+    // TypeScript overloads and abstract members have no body and another type.
     if (
       match?.node.body &&
       (allFunctions || inner.type === "FunctionDeclaration")

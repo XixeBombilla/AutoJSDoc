@@ -2,9 +2,8 @@
 // comments and on one line. Each function gives `undefined` when a type can't be
 // copied safely, so the caller writes `any`.
 import { commentsWithin } from "./comments.js";
-import { isNode } from "./nodes.js";
+import { isNode, LINE_BREAK } from "./nodes.js";
 
-const LINE_BREAK = /[\n\r\u2028\u2029]/;
 const COMMENT_END = "*/";
 
 // Types that need parentheses to follow `...`.
@@ -33,7 +32,12 @@ function nodesOf(root) {
 }
 
 const isLiteral = (node) =>
-  node.type === "StringLiteral" || node.type === "TemplateLiteral";
+  [
+    "StringLiteral",
+    "TemplateLiteral",
+    // Babel 8's node for a template type with `${}`.
+    "TSTemplateLiteralType",
+  ].includes(node.type);
 
 /**
  * Where a type's text differs from the source once comments are gone: a `;` to

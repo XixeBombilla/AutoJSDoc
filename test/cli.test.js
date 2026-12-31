@@ -1,4 +1,4 @@
-// Behaviour of v1 that must be kept. Current bugs live in known-bad.test.js.
+// Behaviour of v1 that must be kept, and of the command line since.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -181,6 +181,25 @@ describe("messages", () => {
     assert.equal(same.stdout, "const x = 1;\n");
   });
 
+  for (const name of ["input.js", "input.ts"]) {
+    test(`a syntax error in ${name} is one line with its position`, () => {
+      const result = runCli("function (\n", { name });
+
+      assert.equal(result.status, 1);
+      assert.equal(result.stdout, "");
+      assert.equal(result.stderr, `${BANNER}Error: ${result.file}:1:10 Unexpected token\n`);
+    });
+  }
+
+  test("a folder is a one-line error", () => {
+    withTempDir((dir) => {
+      const result = spawnCli([dir]);
+
+      assert.equal(result.status, 1);
+      assert.equal(result.stderr, `${BANNER}Error: ${dir} is a folder, not a file.\n`);
+    });
+  });
+
   test("errors the parser recovered from are warned about", () => {
     const source = "let a = 1;\nlet a = 2;\nlet a = 3;\nfunction f() {}\n";
 
@@ -193,6 +212,33 @@ describe("messages", () => {
       ),
       result.stderr
     );
+  });
+});
+
+describe("package", () => {
+  const manifest = JSON.parse(
+    fs.readFileSync(new URL("../package.json", import.meta.url), "utf8")
+  );
+
+  test("A17: --version matches package.json", () => {
+    const result = spawnCli(["--version"]);
+
+    assert.equal(result.stdout, `${manifest.version}\n`);
+    assert.equal(result.stderr, "");
+  });
+
+  test("A17: there is no main module to import", () => {
+    assert.equal(manifest.main, undefined);
+    assert.equal(manifest.exports, undefined);
+  });
+
+  test("A17: metadata points at the repository and lists the files", () => {
+    const url = "https://github.com/XixeBombilla/AutoJSDoc";
+
+    assert.equal(manifest.repository.url, `git+${url}.git`);
+    assert.equal(manifest.bugs.url, `${url}/issues`);
+    assert.equal(manifest.homepage, `${url}#readme`);
+    assert.deepEqual(manifest.files, ["bin", "src"]);
   });
 });
 
@@ -377,8 +423,7 @@ describe("parameter types guessed from names", () => {
 });
 
 describe("return types", () => {
-  // Kinds v1 gets right, or deliberately leaves as `any`. Wrong ones are in
-  // known-bad.test.js.
+  // Kinds v1 gets right, or deliberately leaves as `any`.
   const cases = [
     ["no return", "{}", "void"],
     ["a bare return", "{ return; }", "void"],

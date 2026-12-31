@@ -20,7 +20,7 @@ Each task is small enough for one builder session.
 | T9b | Fix the T7 and T9 review findings | T10 | — | builder | done |
 | T11 | CLI output, errors, version and package metadata | T9b | — | builder | done |
 | T10b | Fix the T10 review findings | T11 | — | builder | done |
-| T12 | Several files and safe writes | T10b | — | builder | in_progress |
+| T12 | Several files and safe writes | T10b | — | builder | done |
 | T13 | @babel/parser 8 and the new Node minimum | T12 | — | builder | todo |
 | T14 | commander 15, drop `typescript` from runtime | T13 | — | builder | todo |
 | T15 | Migrate to strict TypeScript, built with `tsc` | T14 | — | builder | todo |
@@ -358,6 +358,8 @@ Closes: A14 (part)
 Files: package.json, package-lock.json, src/parse.js, .github/workflows/ci.yml
 Action: Upgrade to @babel/parser ^8.1.9. Set `engines.node` to `^22.18.0 || >=24.11.0`, the parser's own range. Check our
 code against the changed nodes in the migration guide (see Platform check).
+`test/parse.test.js` mocks `parse` on Babel's default export, which Babel 8 no longer has: rewrite that test without changing what it
+proves. Template types with `${}` are a new node (`TSTemplateLiteralType`); T12 already handles it.
 Done when: all tests pass with no expected output edited; `npm audit` shows 0 vulnerabilities; CI includes Node 22.18.0,
 the exact minimum.
 Risk: medium — breaking for users on older Node, hence 2.0.0.
@@ -365,7 +367,8 @@ Risk: medium — breaking for users on older Node, hence 2.0.0.
 ### T14 — commander 15, drop `typescript` from runtime
 Closes: A14 (rest)
 Files: package.json, package-lock.json, bin/cli.js
-Action: Upgrade to commander ^15.1.0. Remove `typescript` from dependencies, and the unused `@types/node` 18 until T15.
+Action: Upgrade to commander ^15.1.0. Move `typescript` to devDependencies, pinned below 7
+(the tests import it to check generated types), and remove the unused `@types/node` 18 until T15.
 Done when: runtime dependencies are exactly `@babel/parser` and `commander`; all tests pass unedited; `--help` lists
 every option; an unknown option exits 1; `npm ls --omit=dev` is clean.
 Risk: low
@@ -373,7 +376,8 @@ Risk: low
 ### T15 — Migrate to strict TypeScript, built with `tsc`
 Closes: A18 (part)
 Files: tsconfig.json, tsconfig.build.json, src/*.ts (`bin/cli.js` becomes src/cli.ts), test/*.ts, package.json, ci.yml
-Action: Rename and type the files; change no logic. Use `strict`, `nodenext`, `erasableSyntaxOnly`,
+Action: First cut test/safety-types.js down: it predicts types a second time, which explicit cases in the type tests already
+pin. Keep the check that TypeScript can read every generated type. Then rename and type the files; change no logic. Use `strict`, `nodenext`, `erasableSyntaxOnly`,
 `verbatimModuleSyntax` and `rewriteRelativeImportExtensions`, and emit to `dist/`. Add TypeScript ~6.0 (not 7, because of
 typed lint in T16) and @types/node 22, matching the Node minimum. Add `build`, `typecheck` and `prepack` scripts;
 `npm test` builds first, then runs the `.ts` tests directly on Node. Point `bin`, `files`, `start` and `CLI_PATH` to `dist/`.
@@ -394,9 +398,11 @@ Risk: low
 ### T19 — `--check`: report missing JSDoc without writing
 Closes: none; added by the human on 2026-12-31
 Files: src/cli.ts, src/transform.ts (+ tests)
-Action: Add `--check`. It writes nothing, prints one `file:line name` per function without JSDoc on stdout and a total on stderr.
+Action: Add `--check`, with `transform` also returning the missing functions' names and lines. It writes nothing, leaves out the banner, prints one `file:line name` per function without JSDoc on stdout and a total on stderr.
 Exit 1 if any are missing, 0 if none, and a different code (2) if a file can't be read or parsed, so a workflow can tell them apart.
+With `--check`, usage errors exit 2 as well, and 2 wins when a run has both missing docs and a failed file.
 It covers the same functions as a normal run, and more with `--all-functions`. Refuse it together with `-o` or `--dry-run`.
+Names in the report go through the same escaping as every other message (T12).
 Done when: tests cover clean, missing and broken files, several files at once, `--all-functions`, and the refused combinations;
 no file changes, including its modification time; a run without `--check` right after makes `--check` pass.
 Risk: low
@@ -411,10 +417,13 @@ JS and TS files the pull request added or changed, skipping deleted files and `n
 - Pull requests from forks get `check`, because their token can't write. `pull_request_target` is never used: it would give a
   fork's code write access.
 - File names, branch names and titles are untrusted: read them from the environment or NUL-separated, never `${{ }}` inside a script.
+- Skip any path that is a symlink or whose real path is outside the workspace: a pull request can add a link to any file on
+  the runner, and following it would change that file or print it in the log (T12 review).
+- Pass `--` before the file list, so a file named `-V.js` isn't read as an option. Never print `--dry-run` code in the log.
 - The example workflow asks only for the permissions its mode needs.
 - A commit made with the default token doesn't start other workflows; the README says required checks may need a re-run.
 Done when: the file selection and commit logic is tested locally against temp git repos, including names with spaces, quotes,
-newlines and a leading `-`; a fork event never reaches the commit step; an empty file list exits 0; the action works from the
+newlines and a leading `-`, and links to files outside the workspace; a fork event never reaches the commit step; an empty file list exits 0; the action works from the
 local build, since 2.0.0 isn't on npm yet; action.yml is valid. A real pull request run waits for a push (human gate).
 Risk: medium — writes to other people's branches.
 Review: security-reviewer

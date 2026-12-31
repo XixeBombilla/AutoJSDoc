@@ -291,7 +291,6 @@ const PROMISE = /Promise(?![\p{ID_Continue}$.])/u;
  * `variables` the file's, from `moduleVariables`.
  */
 function inferReturnType(func, params, variables = new Set()) {
-  if (!func.body) return "void";
   if (func.generator) return func.async ? "AsyncGenerator" : "Generator";
 
   const { returned, declared } =

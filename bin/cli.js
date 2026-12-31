@@ -4,10 +4,14 @@ import fs from "fs";
 import path from "path";
 import { program } from "commander";
 import { atPosition, describeError } from "../src/errors.js";
+import { LINE_BREAK } from "../src/nodes.js";
+import printable from "../src/printable.js";
 import transform from "../src/transform.js";
+import writeFile from "../src/writeFile.js";
 
 // stdout carries only `--dry-run` code; everything said to the user is stderr.
-const say = (message) => process.stderr.write(`${message}\n`);
+// Each message is one line, so whatever a name or a library put in it is escaped.
+const say = (message) => process.stderr.write(`${printable(message)}\n`);
 
 const { version } = JSON.parse(
   fs.readFileSync(new URL("../package.json", import.meta.url), "utf8")
@@ -33,33 +37,96 @@ function summary(filePath, changed, counts, dryRun) {
   return `✅ Old generated comments removed from ${filePath}: ${tally}`;
 }
 
-/** Document one file. Throws if it can't be read, parsed or written. */
-function processFile(filePath, options) {
+// Whether the code written last to stdout stopped in the middle of a line.
+let midLine = false;
+
+/** Dry-run code, each file's starting on a line of its own. */
+function print(code) {
+  // Nobody is reading any more once a pipe was closed.
+  if (code === "" || !process.stdout.writable) return;
+  if (midLine) process.stdout.write("\n");
+  process.stdout.write(code);
+  midLine = !LINE_BREAK.test(code.at(-1));
+}
+
+/**
+ * The bytes of `filePath`. Its type is checked first: a device may never end,
+ * and only a dry run has a use for a pipe.
+ */
+function readInput(filePath, dryRun) {
+  const stats = fs.statSync(filePath);
+  const piped = stats.isFIFO() || stats.isSocket();
+  if (stats.isFile() || (dryRun && piped)) return fs.readFileSync(filePath);
+
+  const code = stats.isDirectory() ? "EISDIR" : "AUTOJSDOC_SPECIAL";
+  throw Object.assign(new Error("Not a regular file."), { code });
+}
+
+/**
+ * Document one file and tell whether that changes it. Throws if it can't be
+ * read, parsed or written.
+ */
+async function processFile({ given, shown }, options) {
   // Fatal: decoding loosely would corrupt bytes far from our comments.
   // The BOM is kept, so it is written back.
   const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
-  const source = decoder.decode(fs.readFileSync(filePath));
+  const bytes = readInput(given, options.dryRun);
+  const source = decoder.decode(bytes);
 
   const result = transform(source, {
-    filename: filePath,
+    filename: shown,
     overwrite: options.overwrite,
     allFunctions: options.allFunctions,
   });
-  const { code, errors = [] } = result;
-  const { added, replaced, removed = 0, identical = 0 } = result;
+  const { code, added, replaced, removed, errors } = result;
+  const changed = code !== source;
 
-  if (!options.dryRun) fs.writeFileSync(filePath, code, "utf8");
+  if (changed && !options.dryRun) await writeFile(given, code, bytes);
 
-  // After the work, so that a failure stays a single line.
-  say("🚀 AutoJSDoc CLI is running...");
   if (errors.length > 0) {
     const more = errors.length > 1 ? ` (and ${errors.length - 1} more)` : "";
-    say(`Warning: ${atPosition(errors[0], filePath)}${more}`);
+    say(`Warning: ${atPosition(errors[0], shown)}${more}`);
   }
-  if (options.dryRun) process.stdout.write(code);
-  // Writing back the block that was already there replaces nothing.
-  const counts = { added, replaced: replaced - identical, removed };
-  say(summary(filePath, code !== source, counts, options.dryRun));
+  if (options.dryRun) print(code);
+  const counts = { added, replaced, removed };
+  say(summary(shown, changed, counts, options.dryRun));
+  return changed;
+}
+
+/** The same for every path to one file, so that it is processed once. */
+function identity(filePath) {
+  try {
+    const { dev, ino } = fs.statSync(filePath, { bigint: true });
+    // Some file systems have no file numbers.
+    return ino ? `${dev}:${ino}` : fs.realpathSync.native(filePath);
+  } catch {
+    return filePath;
+  }
+}
+
+/**
+ * One path for each file, in the order given. The file system gets the path as
+ * typed, since folding `link/..` away can name another file. Messages show the
+ * absolute path.
+ */
+function uniquePaths(files) {
+  const paths = new Map();
+  for (const given of files) {
+    const key = identity(given);
+    if (!paths.has(key)) paths.set(key, { given, shown: path.resolve(given) });
+  }
+  return [...paths.values()];
+}
+
+function total({ changed, unchanged, failed }, dryRun) {
+  const tally = [
+    changed > 0 && `${changed} ${dryRun ? "to change" : "changed"}`,
+    unchanged > 0 && `${unchanged} unchanged`,
+    failed > 0 && `${failed} failed`,
+  ]
+    .filter(Boolean)
+    .join(", ");
+  return `${changed + unchanged + failed} files: ${tally}`;
 }
 
 // A reader such as `head` may close the pipe before all the code is written.
@@ -69,11 +136,18 @@ process.stdout.on("error", (error) => {
   process.exitCode = 1;
 });
 
+// Commander quotes what was typed. Only the break before its suggestion is its own.
+function outputError(message, write) {
+  const lines = message.replace(/\n$/, "").split(/\n(?=\(Did you mean [^\n]*\?\)$)/);
+  write(`${lines.map(printable).join("\n")}\n`);
+}
+
 program
+  .configureOutput({ outputError })
   .version(version)
   .argument(
-    "<file>",
-    "JavaScript or TypeScript file to generate JSDoc comments for"
+    "<files...>",
+    "JavaScript or TypeScript files to generate JSDoc comments for"
   )
   .option("-o, --overwrite", "Overwrite existing comments")
   .option("--dry-run", "Show output without modifying files")
@@ -81,15 +155,23 @@ program
     "--all-functions",
     "Also document arrows, function expressions, methods and nested functions"
   )
-  .action((file, options) => {
-    const filePath = path.resolve(file);
-    try {
-      processFile(filePath, options);
-    } catch (error) {
-      say(describeError(error, filePath));
-      // Not `process.exit()`, which can cut piped output short.
-      process.exitCode = 1;
+  .action(async (files, options) => {
+    const paths = uniquePaths(files);
+    const counts = { changed: 0, unchanged: 0, failed: 0 };
+    say("🚀 AutoJSDoc CLI is running...");
+
+    for (const file of paths) {
+      try {
+        const changed = await processFile(file, options);
+        counts[changed ? "changed" : "unchanged"] += 1;
+      } catch (error) {
+        say(describeError(error, file.shown));
+        counts.failed += 1;
+        // Not `process.exit()`, which can cut piped output short.
+        process.exitCode = 1;
+      }
     }
+    if (paths.length > 1) say(total(counts, options.dryRun));
   });
 
-program.parse();
+await program.parseAsync();

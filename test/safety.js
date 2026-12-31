@@ -76,9 +76,11 @@ function held(node, parent) {
         return { fn: functionIn(right), key: left };
       }
       if (left.type !== "MemberExpression") return undefined;
+      const whole =
+        left.object.name === "module" && left.property.name === "exports";
       return {
         fn: functionIn(right),
-        key: left.property,
+        key: whole ? undefined : left.property,
         computed: left.computed,
       };
     }
@@ -499,6 +501,8 @@ export function compareBlocks(
   let copied = 0;
   let inserted = 0;
   const replaced = [];
+  // Blocks of those written again as they were.
+  let identical = 0;
   let i = 0;
   let j = 0;
 
@@ -529,7 +533,9 @@ export function compareBlocks(
       j += block.length;
       if (isReplaced) {
         replaced.push(block);
+        const before = j;
         ({ i, j } = afterReplaced(source, output, i, j, style));
+        if (j === before) identical += 1;
       }
     } else if (block) {
       const after = j + block.length;
@@ -592,7 +598,7 @@ export function compareBlocks(
     output,
     () => (keptHolders ??= holdersOf(kept, filename, true))
   );
-  return { inserted, replaced };
+  return { inserted, replaced, identical };
 }
 
 /** The reading of `code` with the fewest errors. */
@@ -674,7 +680,7 @@ export function assertSafe(
 
   assert.equal(found.inserted - moved, result.added, "`added` count");
   assert.equal(
-    found.replaced.length + moved,
+    found.replaced.length - found.identical + moved,
     result.replaced,
     "`replaced` count"
   );

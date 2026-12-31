@@ -1,4 +1,4 @@
-// Fixed findings, moved here from known-bad.test.js and flipped.
+// Fixed findings about what stays in the file.
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
@@ -186,7 +186,7 @@ describe("encoding", () => {
         const result = spawnCli([file, ...args]);
 
         assert.equal(result.status, 1);
-        assert.match(result.stderr, /^Error: .*input\.js.*UTF-8.*\n$/);
+        assert.match(result.stderr, /^.*running\.\.\.\nError: .*input\.js.*UTF-8.*\n$/);
         assert.doesNotMatch(result.stdout, /function/);
         assert.deepEqual(fs.readFileSync(file), LATIN1);
       });

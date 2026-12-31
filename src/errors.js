@@ -7,6 +7,11 @@ const FILE_ERRORS = {
   EPERM: (file) => `Permission denied - ${file}`,
   ERR_ENCODING_INVALID_ENCODED_DATA: (file) =>
     `${file} is not valid UTF-8; it was left unchanged.`,
+  AUTOJSDOC_CHANGED: (file) =>
+    `${file} changed while it was being processed; it was left unchanged.`,
+  AUTOJSDOC_SPECIAL: (file) => `${file} is not a regular file.`,
+  AUTOJSDOC_PARTIAL: (file) =>
+    `Writing ${file} failed partway; it may be incomplete. Restore it from version control or a backup.`,
 };
 
 /**

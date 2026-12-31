@@ -1,6 +1,6 @@
 // The `@param` entries of a function: one per parameter, plus one per property
 // of a destructured object.
-import { LITERAL_TYPES } from "./nodes.js";
+import { IDENTIFIER, LITERAL_TYPES } from "./nodes.js";
 import { membersOf, restText, typeText } from "./types.js";
 
 // Words a name may start with, per type. leftovers.js keeps its own, looser copy
@@ -79,13 +79,12 @@ function labelFor(name, fallback, optional) {
 }
 
 // Property names that can follow a dot in a JSDoc name.
-const PROPERTY_NAME = /^[\p{ID_Start}$_][\p{ID_Continue}$\u200C\u200D]*$/u;
 
 /** The name of a property's key, unless it is computed or can't be written. */
 function keyName({ key, computed }) {
   if (computed) return undefined;
   const name = key.type === "Identifier" ? key.name : String(key.value);
-  return PROPERTY_NAME.test(name) ? name : undefined;
+  return IDENTIFIER.test(name) ? name : undefined;
 }
 
 /**

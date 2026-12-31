@@ -78,6 +78,7 @@ describe("A7: declared parameter types are used", () => {
       ["on braces in the wrong order", "'}' | '{'", "any"],
       ["on an escaped brace", "'\\\\{}'", "any"],
       ["on a template over two lines", "`a\nb`", "any"],
+      ["on a template with a type over two lines", "`a\n${string}`", "any"],
       ["on a comment in a template", "`${/* c */ string}`", "any"],
       ["on a string with a line continuation", "'a\\\nb'", "any"],
     ]);

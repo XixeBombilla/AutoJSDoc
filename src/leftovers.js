@@ -2,7 +2,7 @@
 // wholly what it generated counts: anything added or edited makes a comment
 // hand-written, and those are never taken out.
 
-const LINE_BREAK = /\r\n|[\n\r\u2028\u2029]/;
+import { LINE_BREAK } from "./nodes.js";
 
 const DESCRIPTION = /^(\S+) - Automatically generated function description\.$/;
 const PARAM = /^@param \{(\w+)\} (\S+) - \2 of the (\S+) function\.$/;

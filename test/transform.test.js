@@ -19,6 +19,8 @@ describe("transform", () => {
       code: `${ADD_BLOCK}\n${ADD}`,
       added: 1,
       replaced: 0,
+      removed: 0,
+      errors: [],
     });
   });
 
@@ -50,6 +52,8 @@ describe("transform", () => {
       code: source,
       added: 0,
       replaced: 0,
+      removed: 0,
+      errors: [],
     });
   });
 
@@ -60,7 +64,18 @@ describe("transform", () => {
       code: source,
       added: 0,
       replaced: 0,
+      removed: 0,
+      errors: [],
     });
+  });
+
+  test("a block rewritten as it was is not counted as replaced", () => {
+    const source = `${ADD_BLOCK}\n${ADD}`;
+
+    assert.deepEqual(
+      transform(source, { filename: "input.js", overwrite: true }),
+      { code: source, added: 0, replaced: 0, removed: 0, errors: [] }
+    );
   });
 
   test("leaves a file with no functions as it was", () => {
@@ -70,6 +85,8 @@ describe("transform", () => {
       code: source,
       added: 0,
       replaced: 0,
+      removed: 0,
+      errors: [],
     });
   });
 });

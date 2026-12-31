@@ -30,12 +30,9 @@ const typesCode = ({ value }) => TYPE_TAG.test(value);
  *
  * Comments are inserted into the source text, so everything else stays byte for
  * byte. `filename` only selects the language. `added` counts new blocks,
- * `replaced` counts functions whose block was overwritten with `overwrite`,
- * which also takes out the blocks 1.x left behind.
- *
- * Only when there are any: `removed` counts those leftovers, `identical` the
- * replaced blocks that read the same as before, and `errors` lists what the
- * parser recovered from.
+ * `replaced` counts functions whose block `overwrite` changed: one written
+ * again as it was is not counted. `overwrite` also takes out the blocks 1.x left
+ * behind, which `removed` counts. `errors` lists what the parser recovered from.
  */
 function transform(
   source,
@@ -53,7 +50,6 @@ function transform(
   let added = 0;
   let replaced = 0;
   let removed = 0;
-  let identical = 0;
 
   const functions = findFunctions(file, ast.program, { allFunctions });
   const statements = new Set(functions.map(({ statement }) => statement.start));
@@ -62,16 +58,11 @@ function transform(
     edits.push(...change.edits);
     added += change.added;
     replaced += change.replaced;
-    removed += change.removed ?? 0;
-    identical += change.same ? 1 : 0;
+    removed += change.removed;
   }
 
-  const extra = {
-    ...(removed > 0 && { removed }),
-    ...(identical > 0 && { identical }),
-    ...(ast.errors.length > 0 && { errors: ast.errors }),
-  };
-  if (edits.length === 0) return { code: source, added, replaced, ...extra };
+  const { errors } = ast;
+  if (edits.length === 0) return { code: source, added, replaced, removed, errors };
 
   // The edits of a function nested in another's signature come in between.
   const code = applyEdits(
@@ -79,7 +70,7 @@ function transform(
     edits.sort((a, b) => a.start - b.start)
   );
   assertStillParses(ast, code, filename);
-  return { code: bom + code, added, replaced, ...extra };
+  return { code: bom + code, added, replaced, removed, errors };
 }
 
 /**
@@ -114,7 +105,7 @@ function documentFunction(file, found, { overwrite, statements }) {
   const { node, statement, name, signatureStart } = found;
   const { doc, locked, insertAt } = inspectFunction(file, found);
   const inner = innerDocs(file, found);
-  const unchanged = { edits: [], added: 0, replaced: 0 };
+  const unchanged = { edits: [], added: 0, replaced: 0, removed: 0 };
   if (!overwrite && (doc || inner.length > 0)) return unchanged;
 
   // Moving such a block up would replace it too.
@@ -161,7 +152,7 @@ function documentFunction(file, found, { overwrite, statements }) {
   edits.push(edit);
   const replaced = doc || moved ? 1 : 0;
   const same = file.source.slice(edit.start, edit.end) === edit.text;
-  return { edits, added: 1 - replaced, replaced, removed, same };
+  return { edits, added: 1 - replaced, replaced: same ? 0 : replaced, removed };
 }
 
 export default transform;

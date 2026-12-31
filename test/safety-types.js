@@ -196,7 +196,9 @@ function isUncopiable(node, { code, comments }) {
   let texts = "";
   const literals = [...walk(node)]
     .map(([child]) => child)
-    .filter(({ type }) => /^(String|Template)Literal$/.test(type))
+    .filter(({ type }) =>
+      /^((String|Template)Literal|TSTemplateLiteralType)$/.test(type)
+    )
     .sort((a, b) => a.start - b.start);
   for (const child of literals) {
     const text = code.slice(child.start, child.end);
