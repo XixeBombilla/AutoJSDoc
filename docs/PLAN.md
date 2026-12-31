@@ -276,6 +276,10 @@ Files: src/findFunctions.js, src/transform.js, src/generateJSDoc.js, bin/cli.js,
 Action: First, with no behaviour change: `findFunctions` returns each function's name, statement and where its signature starts,
 and the other modules use only those instead of searching for the word `function`. Rework `test/safety.js` the same way: a
 block must sit above the statement that holds its function, worked out from its own Babel parse, for every kind of function.
+Also from the T8 review: the check compares each documented type with the declared type of that same parameter, member or
+return, read through the `typescript` package's JSDoc parser with no diagnostics, so a type on the wrong line, a lost `;` or
+lost parentheses in `...(A | B)` fail. In src/types.js, avoid rescanning all text built so far at each line break, and
+use a getter's return type for a destructured member. Add the type cases that review listed as untested.
 Then add the `allFunctions` option and flag, exactly as in the flag table. Arrow functions with an expression body
 infer their return type from that expression.
 Done when:
