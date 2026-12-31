@@ -2,7 +2,18 @@
 // `[title, name, source, replaces]`; `replaces` lists the comments -o may
 // replace, none by default.
 // safety.test.js runs each with and without -o, and again with CRLF endings and
-// a BOM. Inline strings, so that line endings survive any checkout.
+// a BOM. Inline strings, so that line endings survive any checkout. A fifth
+// item names the comments -o may take out, as in `compareBlocks`.
+
+import { v1Output } from "./v1.js";
+
+const V1 = v1Output.map(({ title, filename, output, moves, removes }) => [
+  `1.x: ${title}`,
+  filename,
+  output,
+  [],
+  { moves, removes },
+]);
 
 const LICENSE = "/**\n * Copyright (c) 2020 Someone\n */\n";
 
@@ -68,7 +79,20 @@ export const fixtures = [
   ["export", "a.js", "export function a() {}\n"],
   ["export default", "a.js", "export default function () {}\n"],
   ["export async", "a.js", "export default async function a() {}\n"],
-  ["docs above export", "a.ts", "/** Mine. */\nexport function a() {}\n"],
+  [
+    "docs above export",
+    "a.ts",
+    "/** Mine. */\nexport function a() {}\n",
+    ["/** Mine. */"],
+  ],
+  [
+    "docs after export",
+    "a.ts",
+    "export /** Mine. */ function a() {}\n",
+    [],
+    { moves: [0] },
+  ],
+  ...V1,
   ["a shebang", "a.js", "#!/usr/bin/env node\nfunction a() {}\n"],
   ["optional chaining", "a.js", "function a(x) { return x?.b ?? x; }\n"],
   ["private fields", "a.js", "class A { #x = 1; m() { function a() {} } }\n"],

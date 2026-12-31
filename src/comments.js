@@ -2,6 +2,7 @@
 // around it. Everything outside the edits stays byte for byte.
 
 const LINE_BREAK = /\r\n|[\n\r\u2028\u2029]/;
+const WORD = /[\p{ID_Continue}$\u200C\u200D]/u;
 
 // Comments that act on the line after them, so must stay next to the code.
 const DIRECTIVE =
@@ -66,12 +67,30 @@ export function readFile(source, comments) {
   return { source, comments, lines: indexLines(source) };
 }
 
+/** The comments lying wholly between `from` and `to`. */
+export function commentsWithin({ comments }, from, to) {
+  const first = countUpTo(comments, from - 1, (comment) => comment.start);
+  const end = countUpTo(comments, to, (comment) => comment.end);
+  return comments.slice(first, end);
+}
+
+/** The blocks in that range that read as documentation, such as after `export`. */
+export function docsWithin(file, from, to) {
+  return commentsWithin(file, from, to).filter(
+    (comment) =>
+      isDocShaped(file.source, comment) &&
+      !isDirective(comment) &&
+      !isFileLevel(comment)
+  );
+}
+
 /**
- * Look at the comments above a function. Returns its JSDoc block as `doc`, if it
- * has one; otherwise `insertAt`, where a new block goes. `locked` marks a `doc`
- * that can't grow to several lines without moving a directive off its target.
+ * Look at the comments above a function, or above the `export` statement holding
+ * it. Returns its JSDoc block as `doc`, if it has one, and `insertAt`, where a
+ * new block goes. `locked` marks a `doc` that can't grow to several lines
+ * without moving a directive off its target.
  */
-export function inspectFunction(file, { node, previousEnd }) {
+export function inspectFunction(file, { statement: node, previousEnd }) {
   const { source, comments } = file;
   const between = (from, to) => source.slice(from, to);
   const onSameLine = (from, to) => !LINE_BREAK.test(between(from, to));
@@ -102,7 +121,7 @@ export function inspectFunction(file, { node, previousEnd }) {
           between(above.end, comment.start).trim() === "" &&
           !onSameLine(above.end, comment.start) &&
           onSameLine(comment.end, node.start);
-        return { doc: comment, locked };
+        return { doc: comment, locked, insertAt };
       }
       pastFileBlock = true;
     }
@@ -143,6 +162,56 @@ export function insertion(file, position, block) {
 export function replacement(file, comment, block) {
   const text = layOut(block, lineStyle(file, comment.start));
   return { start: comment.start, end: comment.end, text };
+}
+
+/**
+ * Edits taking the sorted `comments` out, with the line breaks they brought.
+ * Neighbours with only whitespace between them go as one.
+ */
+export function removals(file, comments) {
+  const { source } = file;
+  const spans = [];
+
+  for (const { start, end } of comments) {
+    const previous = spans.at(-1);
+    if (previous && source.slice(previous.end, start).trim() === "") {
+      previous.end = end;
+    } else {
+      spans.push({ start, end });
+    }
+  }
+
+  return spans.map((span) => removal(file, span));
+}
+
+function removal({ source, lines }, { start, end }) {
+  const matchAt = (pattern, position) => {
+    pattern.lastIndex = position;
+    return pattern.exec(source)?.[0];
+  };
+  const lineStart = lines.starts[countUpTo(lines.starts, start) - 1];
+  const alone = source.slice(lineStart, start).trim() === "";
+  const spaces = matchAt(/[^\S\r\n\u2028\u2029]*/y, end).length;
+  const lineBreak = matchAt(new RegExp(LINE_BREAK, "y"), end + spaces);
+  const endsLine = lineBreak !== undefined || end + spaces === source.length;
+
+  let from = start;
+  let to = end + spaces;
+  if (alone && endsLine) {
+    from = lineStart;
+    to += lineBreak?.length ?? 0;
+  } else if (!alone && endsLine) {
+    const next = end + matchAt(/\s*/y, end).length;
+    if (source.startsWith("//", next) || source.startsWith("/*", next)) {
+      // Joined to this line, a directive would act on another one.
+      while (/[^\S\r\n\u2028\u2029]/.test(source[from - 1])) from -= 1;
+    } else {
+      to = next;
+    }
+  }
+
+  const glued = WORD.test(source[from - 1] ?? "") && WORD.test(source[to] ?? "");
+  return { start: from, end: to, text: glued ? " " : "" };
 }
 
 /** Apply edits that don't overlap and are sorted by position. */

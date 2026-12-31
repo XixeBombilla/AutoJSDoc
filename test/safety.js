@@ -30,6 +30,109 @@ const matchAt = (pattern, text, index) => {
   return pattern.exec(text)?.[0];
 };
 
+const WORD = /[\p{ID_Continue}$]/u;
+
+/** Whether every line of `comment` is text v1 generated, about one function. */
+function isWhollyGenerated(comment) {
+  if (!comment.startsWith("/**")) return false;
+  const [first, ...rest] = comment
+    .slice(3, -2)
+    .split(new RegExp(BREAK))
+    .map((line) => line.replace(/^\s*(?:\*\s*)?/, "").trimEnd())
+    .filter(Boolean);
+  const name = first?.match(
+    /^(\S+) - Automatically generated function description\.$/
+  )?.[1];
+  if (name === undefined || rest.length === 0) return false;
+  const last = rest.pop().match(/^@returns \{\w+\} - The result of (\S+)\.$/);
+  return (
+    last?.[1] === name &&
+    rest.every((line) => {
+      const param = line.match(
+        /^@param \{\w+\} (\S+) - (\S+) of the (\S+) function\.$/
+      );
+      return param !== null && param[1] === param[2] && param[3] === name;
+    })
+  );
+}
+
+/**
+ * Whether the code before `position`, comments aside, ends in `export`, `default`
+ * or `async`: a place inside a statement, where no new block belongs.
+ */
+function followsExport(text, position) {
+  // The tail is enough, and keeps large files quick to check.
+  const before = text
+    .slice(Math.max(0, position - 2000), position)
+    .replace(new RegExp(BLOCK_COMMENT, "g"), " ")
+    .replace(new RegExp(String.raw`\/\/${NOT_BREAK}*`, "g"), " ");
+  return /(?<![\w$.])(export|default|async)\s*$/.test(before);
+}
+
+/**
+ * Where `-o` may take comments out of `source`: `removes` and `moves` are
+ * indices among its `/**` comments. A leftover in `removes` must be wholly
+ * generated. A comment in `moves` is the function's own block, replaced by a new
+ * one above `export`. Each region is such comments plus the whitespace around.
+ */
+function removalRegions(source, removes, moves) {
+  const docs = [...source.matchAll(new RegExp(COMMENT, "g"))].filter((match) =>
+    match[0].startsWith("/**")
+  );
+  const regions = [];
+
+  for (const index of [...removes, ...moves].sort((a, b) => a - b)) {
+    const match = docs[index];
+    assert.ok(match, `there is no /** comment number ${index}`);
+    if (removes.includes(index)) {
+      assert.ok(
+        isWhollyGenerated(match[0]),
+        `a hand-written comment may not be removed: ${match[0]}`
+      );
+    } else {
+      assert.ok(
+        followsExport(source, match.index),
+        `only a block after export or async may move: ${match[0]}`
+      );
+    }
+
+    const end = match.index + match[0].length;
+    const previous = regions.at(-1);
+    if (previous && source.slice(previous.end, match.index).trim() === "") {
+      previous.end = end;
+    } else {
+      regions.push({ start: match.index, end });
+    }
+  }
+
+  return regions.map(({ start, end }) => {
+    const lead = source.slice(0, start).match(/[^\S\uFEFF]*$/)[0];
+    const trail = matchAt(/\s*/y, source, end);
+    return { from: start - lead.length, to: end + trail.length, lead, trail };
+  });
+}
+
+/**
+ * What may stand where a region was: only whitespace that was around it. A line
+ * break before a following comment must stay, as it may be a directive.
+ */
+function assertGap(source, { from, to, lead, trail }, gap) {
+  const lineBreak = new RegExp(BREAK);
+  if (lineBreak.test(trail) && /^\/[/*]/.test(source.slice(to, to + 2))) {
+    assert.match(gap, lineBreak, "a comment was joined to the line above");
+  }
+  const kept = Array.from({ length: lead.length + 1 }, (_, size) => size).some(
+    (size) =>
+      gap.startsWith(lead.slice(0, size)) && trail.endsWith(gap.slice(size))
+  );
+  const separator =
+    gap === " " && WORD.test(source[from - 1]) && WORD.test(source[to]);
+  assert.ok(
+    kept || separator,
+    `unexpected text where a comment was: ${JSON.stringify(gap)}`
+  );
+}
+
 function isDirective(comment) {
   const body = comment.replace(/\*\/$/, "").slice(2);
   const lines = [body, body.split(new RegExp(BREAK)).at(-1)];
@@ -51,28 +154,34 @@ function commentsFrom(text, position) {
   return { comments, code };
 }
 
-/** Whether only comments separate `position` from the function `block` names. */
-function assertAboveItsFunction(output, position, block, { inserted }) {
+/** Whether the code at `position` starts the function `block` names. */
+function startsItsFunction(text, position, block) {
   const name = block.match(/(\S+) - Automatically generated/)[1];
-  const { comments, code } = commentsFrom(output, position);
-  const gap = String.raw`(?:\s|${BLOCK_COMMENT})*`;
+  // Comments may sit inside the export statement and the function's header.
+  const gap = String.raw`(?:\s|${COMMENT})*`;
   const named =
     name === "anonymousFunction"
       ? ""
       : name.replace(/[$]/g, String.raw`\$&`) + String.raw`(?![\w$])`;
   const header = sticky(
-    String.raw`(?:async${gap})?function(?![\w$])${gap}\*?${gap}(?:${named}|(?=[(<]))`
+    String.raw`(?:export${gap}(?:default${gap})?)?(?:async${gap})?function(?![\w$])${gap}\*?${gap}(?:${named}|(?=[(<]))`
   );
+  return matchAt(header, text, position) !== undefined;
+}
+
+/** Whether only comments separate `position` from the function `block` names. */
+function assertAboveItsFunction(output, position, block, { inserted }) {
+  const { comments, code } = commentsFrom(output, position);
 
   assert.ok(
-    matchAt(header, output, code) !== undefined,
-    `a block for ${name} is not above its function: ` +
+    startsItsFunction(output, code, block),
+    `the block ${block} is not above its function: ` +
       JSON.stringify(output.slice(position, position + 80))
   );
   if (inserted && comments.length > 0) {
     assert.ok(
       isDirective(comments[0]),
-      `a new block for ${name} is separated from it by ${comments[0]}`
+      `a new block is separated from its function by ${comments[0]}`
     );
   }
 }
@@ -102,7 +211,7 @@ function assertDirectivesAdjacent(source, output) {
   const between = String.raw`(?:\s|\/\/${NOT_BREAK}*|\/\*(?!\*)(?:(?!\*\/)[\s\S])*\*\/)*`;
   const sameLine = String.raw`(?:\/\*(?:(?!\*\/)${NOT_BREAK})*\*\/${SPACES})*`;
   const rest = sticky(
-    String.raw`${between}${sameLine}(?:async\s+)?function(?![\w$])[^(]*\(`
+    String.raw`${between}${sameLine}(?:export\s+(?:default\s+)?)?(?:async\s+)?function(?![\w$])[^(]*\(`
   );
   const count = (text, part) => text.split(part).length - 1;
 
@@ -122,25 +231,49 @@ function assertDirectivesAdjacent(source, output) {
  * Walk `output` against `source`, allowing only two differences: a generated
  * block inserted above its function, and, with `overwrite`, a generated block in
  * place of one of the comments in `replaces`, which must be exactly those
- * replaced, in order. `replaces: null` leaves the list to the caller.
+ * replaced, in order. `replaces: null` leaves the list to the caller. With
+ * `overwrite` the comments named by `removes` and `moves` must also be gone, as
+ * in `removalRegions`.
  */
 export function compareBlocks(
   source,
   output,
-  { overwrite = false, replaces = [] } = {}
+  { overwrite = false, replaces = [], removes = [], moves = [] } = {}
 ) {
+  if (!overwrite) removes = moves = [];
+  const regions = removalRegions(source, removes, moves);
+  let region = 0;
+  // The source without what was taken out, spaced as the output has it.
+  let remaining = "";
+  let copied = 0;
   let inserted = 0;
   const replaced = [];
   let i = 0;
   let j = 0;
 
   while (j < output.length) {
+    const next = regions[region];
+    if (next && i === next.from) {
+      const gap = matchAt(/\s*/y, output, j);
+      assertGap(source, next, gap);
+      remaining += source.slice(copied, next.from) + gap;
+      copied = next.to;
+      i = next.to;
+      j += gap.length;
+      region += 1;
+      continue;
+    }
+
     const block = matchAt(GENERATED, output, j);
 
     if (block && source.startsWith(block, i)) {
       // With -o, an identical block above its function counts as replaced.
-      const { comments } = commentsFrom(output, j + block.length);
-      if (overwrite && !comments.some((c) => c.startsWith("/**"))) {
+      const { comments, code } = commentsFrom(output, j + block.length);
+      if (
+        overwrite &&
+        !comments.some((c) => c.startsWith("/**")) &&
+        startsItsFunction(output, code, block)
+      ) {
         replaced.push(block);
       }
       i += block.length;
@@ -153,6 +286,7 @@ export function compareBlocks(
         old !== undefined &&
         !(gap && output.startsWith(old, after + gap.length));
       const { eol, indent } = assertLaidOut(source, output, j, block);
+      assert.ok(!followsExport(output, j), "a block written after export");
       assertAboveItsFunction(output, after, block, {
         inserted: !isReplacement,
       });
@@ -178,7 +312,8 @@ export function compareBlocks(
       while (
         j + step < output.length &&
         output[j + step] === source[i + step] &&
-        !output.startsWith("/**", j + step)
+        !output.startsWith("/**", j + step) &&
+        i + step !== regions[region]?.from
       ) {
         step += 1;
       }
@@ -188,10 +323,11 @@ export function compareBlocks(
   }
 
   assert.equal(source.slice(i), "", "the end of the source is missing");
+  assert.equal(region, regions.length, "a comment was not taken out");
   if (replaces !== null) {
     assert.deepEqual(replaced, overwrite ? replaces : [], "replaced comments");
   }
-  assertDirectivesAdjacent(source, output);
+  assertDirectivesAdjacent(remaining + source.slice(copied), output);
   return { inserted, replaced };
 }
 
@@ -240,14 +376,29 @@ function shape(code, filename) {
 
 /**
  * Transform `source` and fail unless the result is safe to write. `replaces`
- * lists the comments `overwrite` may replace, as in `compareBlocks`.
+ * lists the comments `overwrite` may replace, and `removes` and `moves` those it
+ * may take out, as in `compareBlocks`.
  */
-export function assertSafe(source, { filename, overwrite = false, replaces = [] }) {
+export function assertSafe(
+  source,
+  { filename, overwrite = false, replaces = [], removes = [], moves = [] }
+) {
   const result = transform(source, { filename, overwrite });
-  const found = compareBlocks(source, result.code, { overwrite, replaces });
+  const found = compareBlocks(source, result.code, {
+    overwrite,
+    replaces,
+    removes,
+    moves,
+  });
+  // A moved block reads as a new one above export, but counts as replaced.
+  const moved = overwrite ? moves.length : 0;
 
-  assert.equal(found.inserted, result.added, "`added` count");
-  assert.equal(found.replaced.length, result.replaced, "`replaced` count");
+  assert.equal(found.inserted - moved, result.added, "`added` count");
+  assert.equal(
+    found.replaced.length + moved,
+    result.replaced,
+    "`replaced` count"
+  );
 
   if (result.code !== source) {
     const before = shape(source, filename);

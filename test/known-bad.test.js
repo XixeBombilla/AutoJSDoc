@@ -22,29 +22,6 @@ import {
 const EMPTY = "function a() {}\n";
 const EMPTY_BLOCK = block("a");
 
-describe("exported functions", () => {
-  for (const [title, before, after, name] of [
-    ["export", "export ", EMPTY, "a"],
-    ["export async", "export ", "async function a() {}\n", "a"],
-    ["export default", "export default ", "function() {}\n", "anonymousFunction"],
-  ]) {
-    test(`KNOWN-BAD A5: the block lands after ${title}`, () => {
-      const source = `${before}${after.replace("function()", "function ()")}`;
-
-      const rest = source.slice(before.length);
-      assert.equal(document(source), `${before}${block(name)}\n${rest}`);
-    });
-  }
-
-  test("KNOWN-BAD A5: docs above export are missed, giving two blocks", () => {
-    const output = document(`/** Mine. */\nexport ${EMPTY}`, {
-      name: "input.ts",
-    });
-
-    assert.equal(output, `/** Mine. */\nexport ${EMPTY_BLOCK}\n${EMPTY}`);
-  });
-});
-
 describe("parameter shapes", () => {
   for (const [title, param] of [
     ["a default", "x = 1"],

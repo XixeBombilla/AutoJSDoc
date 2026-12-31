@@ -6,13 +6,14 @@ import { block } from "./helpers.js";
 import { assertSafe, compareBlocks } from "./safety.js";
 
 describe("safety check on every fixture", () => {
-  for (const [title, filename, source, replaces = []] of fixtures) {
+  for (const [title, filename, source, replaces = [], taken] of fixtures) {
     test(title, () => {
       const crlf = source.replace(/(?<!\r)\n/g, "\r\n");
 
       for (const variant of [source, crlf, `\uFEFF${source}`]) {
         for (const overwrite of [false, true]) {
           const { code } = assertSafe(variant, {
+            ...taken,
             filename,
             overwrite,
             replaces:
@@ -52,6 +53,92 @@ describe("safety check on every fixture", () => {
 
 describe("the safety check itself fails on damage", () => {
   const B = block("a");
+  const HAND = "/** Mine. */";
+  const O = { overwrite: true };
+
+  test("but accepts a declared leftover being taken out", () => {
+    compareBlocks(
+      `export ${B}\nfunction a() {}\n`,
+      `${B}\nexport function a() {}\n`,
+      { ...O, removes: [0] }
+    );
+  });
+
+  for (const [title, source, output, options] of [
+    [
+      "removing a hand-written comment, even when declared",
+      `function ${HAND} a() {}\n`,
+      `${B}\nfunction a() {}\n`,
+      { ...O, removes: [0] },
+    ],
+    [
+      "removing generated text someone added to",
+      `function ${B.replace("description.", "description. Mine.")} a() {}\n`,
+      `${B}\nfunction a() {}\n`,
+      { ...O, removes: [0] },
+    ],
+    [
+      "removing a leftover without -o",
+      `export ${B}\nfunction a() {}\n`,
+      "export function a() {}\n",
+      { removes: [0] },
+    ],
+    [
+      "removing an undeclared leftover",
+      `export ${B}\nfunction a() {}\n`,
+      `${B}\nexport function a() {}\n`,
+      O,
+    ],
+    [
+      "leaving a declared leftover",
+      `function ${B} a() {}\n`,
+      `${B}\nfunction ${B} a() {}\n`,
+      { ...O, removes: [0] },
+    ],
+    [
+      "moving a block that was not after export",
+      `${HAND}\nfunction a() {}\n`,
+      `${B}\nfunction a() {}\n`,
+      { ...O, moves: [0] },
+    ],
+    [
+      "losing code with a leftover",
+      `export ${B}\nfunction a() {}\n`,
+      `${B}\nfunction a() {}\n`,
+      { ...O, removes: [0] },
+    ],
+    [
+      "a block left between a directive and a function that had a leftover",
+      `// @ts-ignore\nfunction ${B} a(x) {}\n`,
+      `// @ts-ignore\n${B}\nfunction a(x) {}\n`,
+      { ...O, removes: [0] },
+    ],
+    [
+      "joining a comment's line to the one a leftover was on",
+      `foo();\nexport ${B}\n// c\nfunction a() {}\n`,
+      `foo();\n${B}\nexport // c\nfunction a() {}\n`,
+      { ...O, moves: [0] },
+    ],
+    [
+      "a new block after async",
+      "async function a() {}\n",
+      `async ${B}\nfunction a() {}\n`,
+      {},
+    ],
+    [
+      "a new block after export",
+      "export function a() {}\n",
+      `export ${B}\nfunction a() {}\n`,
+      {},
+    ],
+  ]) {
+    test(title, () => {
+      assert.throws(
+        () => compareBlocks(source, output, options),
+        assert.AssertionError
+      );
+    });
+  }
 
   test("but accepts U+2028 endings", () => {
     const added = B.replaceAll("\n", "\u2028");

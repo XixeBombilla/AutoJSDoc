@@ -2,10 +2,10 @@
 project: autojsdoc
 track: onboard
 phase: build
-current_task: T5
+current_task: T6
 needs_human: null
 blockers: []
-updated: 2026-12-31T07:48:40Z
+updated: 2026-12-31T08:05:50Z
 ---
 
 <!-- phase: idea | validation | brand | prd | plan | build | review | release | live | paused | dropped -->
@@ -18,6 +18,7 @@ Plan approved. Building T1–T6, then a review stop.
 - Finish T1–T6 in order, then feature review and human review
 
 ## Recent
+- 2026-12-31 — T5: exported functions get one block above export; -o also clears blocks v1 left after export or inside signatures; 435 tests. Accepted: a leftover whose @returns type was hand-edited still counts as v1's
 - 2026-12-30 — T4: Babel for every file and text insertion instead of recast; no comment loss, modern syntax parses, non-UTF-8 files refused; 333 tests, 428 real files checked
 - 2026-12-30 — T3: logic extracted into src/transform.js with no behaviour change; 125 tests pass
 - 2026-12-30 — T2: node_modules untracked (604 files, still on disk), .gitignore and CI added; CI first runs after a push

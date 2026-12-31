@@ -1,7 +1,8 @@
 /**
  * The function declarations to document, in source order, as
- * `{ node, previousEnd }`. `previousEnd` is where the preceding statement of the
- * same list ends; for the first one, where the `{` or `case x:` that opens the
+ * `{ node, statement, previousEnd }`. `statement` is what the docs go above: the
+ * `export` statement holding the function, else the function itself.
+ * `previousEnd` is where the preceding statement of the same list ends; for the first one, where the `{` or `case x:` that opens the
  * list is.
  *
  * A declaration nested in another function declaration is not reached.
@@ -14,7 +15,16 @@ function findFunctions(program) {
   while (stack.length > 0) {
     const entry = stack.pop();
     if (entry.node.type === "FunctionDeclaration") {
-      found.push(entry);
+      found.push({ statement: entry.node, ...entry });
+      continue;
+    }
+    const { declaration, type } = entry.node;
+    if (
+      (type === "ExportNamedDeclaration" ||
+        type === "ExportDefaultDeclaration") &&
+      declaration?.type === "FunctionDeclaration"
+    ) {
+      found.push({ ...entry, node: declaration, statement: entry.node });
       continue;
     }
     for (const child of children(entry.node)) stack.push(child);
