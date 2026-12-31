@@ -10,8 +10,8 @@ Each task is small enough for one builder session.
 | T1 | Characterise v1 with tests that spawn the CLI | — | — | builder | done |
 | T2 | Untrack node_modules, fill .gitignore, add CI | T1 | — | builder | done |
 | T3 | Extract a pure `transform(source, options)` | T2 | — | builder | done |
-| T4 | One parser, insert text instead of reprinting, keep other comments | T3 | — | builder | in_progress |
-| T5 | Exported functions and blocks v1 left behind | T4 | — | builder | todo |
+| T4 | One parser, insert text instead of reprinting, keep other comments | T3 | — | builder | done |
+| T5 | Exported functions and blocks v1 left behind | T4 | — | builder | in_progress |
 | T6 | Clean block formatting, new golden output | T5 | — | builder | todo |
 | T7 | Parameter shapes and stricter name guesses | T6 | — | builder | todo |
 | T8 | Use declared TypeScript types | T7 | — | builder | todo |
@@ -106,13 +106,16 @@ variable, property or member. Computed keys and unnamed functions use `anonymous
 - It starts with exactly `/**`. `/* … */`, `/*! … */`, `/*** … */`, `/**/` and `//` are never JSDoc.
 - It sits before the function with only whitespace or other comments between them. Blank lines are allowed, as today.
 - File-level blocks don't count: those with `@license`, `@preserve`, `@copyright`, `@file`, `@fileoverview`,
-  `@overview`, `@module`, `@typedef` or `@callback`. So does an untagged license header: the first comment in the file, with no
-  `@param` or `@returns`, containing `SPDX-License-Identifier`, `Licensed under`, or `Copyright` followed by a year, `(c)` or `©`.
+  `@overview`, `@module`, `@typedef` or `@callback`. So does an untagged license header, wherever it
+  sits: no `@param`, `@arg`, `@argument`, `@return` or `@returns`, and a comment line that starts with
+  `SPDX-License-Identifier`, with `Copyright` plus a year, `(c)` or `©`, or with `Licensed under` (also after
+  "This file/code/source code/software is").
   Merely mentioning a license isn't enough: `/** Validates a license key. */` above a function is its documentation.
 - With several candidates, the nearest one is the function's block.
-- A comment on the same line as the end of the previous statement belongs to that statement.
+- A comment that starts and ends on the line where the previous statement ends belongs to that statement. One that runs
+  onto later lines is the function's (accepted: v1 and we write blocks there ourselves).
 - A new block goes directly above the function, but above any adjacent directive comments (`@ts-ignore`,
-  `@ts-expect-error`, `eslint-disable-next-line`, `prettier-ignore`, `biome-ignore`, `istanbul`, `c8`, `v8`), because
+  `@ts-expect-error`, `eslint-disable-next-line`, `prettier-ignore`, `biome-ignore`, `$FlowFixMe`, `deno-lint-ignore`, `oxlint-disable-next-line`, `istanbul`, `c8`, `v8`), because
   those must stay next to the code they affect.
 
 ## Task details
@@ -182,6 +185,8 @@ Done when:
   sloppy-mode octals, `.tsx` types, `.mts`, `.cts`, `<T>x` casts in `.ts`, decorators before and after `export`, and
   parameter decorators.
 - CRLF, tabs, BOM, a missing final newline, an empty file and a comment-only file keep every other byte unchanged.
+- A file that is not valid UTF-8 is refused with exit 1 and left untouched: decoding it loosely corrupts bytes far from our
+  blocks. Many functions on one long line take roughly linear time.
 - Two functions on one line, and `if (x) function f() {}`, still give valid code.
 - For every fixture, removing our blocks from the output gives back the original source. With `-o`, compare both sides
   with the functions' JSDoc blocks removed.
@@ -198,7 +203,8 @@ blocks with v1's generated text count there; a hand-written comment in a signatu
 Done when:
 - A new block goes above `export`, `export default`, `export async` and `export default async`, and above an unnamed
   default export.
-- Docs above `export` are recognised, so there is no second block.
+- Docs above `export` are recognised, so there is no second block. A directive above `export` (`// @ts-ignore`) stays next to
+  it: the block goes above the directive.
 - A file processed by v1 (block after `export`) is unchanged without `-o`. With `-o` it ends with exactly one block,
   above `export`. The same holds when both positions have a block.
 - v1 output after two default runs, and after three `-o` runs, ends with exactly one block above `export` with `-o`, and is
@@ -281,7 +287,7 @@ Risk: medium
 Closes: A10, A11, A17
 Files: bin/cli.js, src/errors.js, package.json (+ tests)
 Action: Send the banner and all status to stderr; stdout carries only `--dry-run` code. Print syntax errors as
-`Error: <file>:<line>:<column> <message>` and report the count, or "No changes". Read the version from package.json. Use
+`Error: <file>:<line>:<column> <message>`, warn when the parser only recovered from errors, and report the count, or "No changes". Read the version from package.json. Use
 `process.exitCode` rather than `process.exit()`, so piped output isn't cut. Add `repository`, `bugs`, `homepage` and
 `files`, and remove `main`: there is no public API to import.
 Done when: `--dry-run a.js > out.js` equals the file a normal run writes, byte for byte; a dry run of more than 1 MB
@@ -401,6 +407,8 @@ Checked 2026-12-30. Versions the lead confirmed on npm the same day are not repe
 - Default runs reach the same functions as today. A few more of them get a block, because plain comments and license
   headers no longer count as documentation.
 - The placeholder description text stays as it is.
+- Known limit: if a function shares a line with other code, a same-line directive (`// eslint-disable-line`) may stop covering
+  part of that line. Documented in T17.
 
 ## Risks and mitigations
 | Risk | Mitigation |

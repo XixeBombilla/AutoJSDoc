@@ -21,65 +21,6 @@ import {
 
 const EMPTY = "function a() {}\n";
 const EMPTY_BLOCK = block("a");
-const count = (text, part) => text.split(part).length - 1;
-
-describe("existing comments", () => {
-  test("KNOWN-BAD A1: JSDoc in a JS file is replaced without -o", () => {
-    const output = document(`/** Mine. */\n${EMPTY}`);
-
-    assert.equal(output, `${EMPTY_BLOCK}\n${EMPTY}`);
-  });
-
-  for (const [title, comment] of [
-    ["a license header", "// Copyright 2020\n\n"],
-    ["an eslint-disable line", "// eslint-disable-next-line\n"],
-    ["a /* note */", "/* note */\n"],
-  ]) {
-    test(`KNOWN-BAD A2: ${title} is deleted in JS`, () => {
-      assert.equal(document(`${comment}${EMPTY}`), `${EMPTY_BLOCK}\n${EMPTY}`);
-    });
-  }
-
-  test("KNOWN-BAD A2: @ts-ignore is deleted in TypeScript", () => {
-    const output = document(`// @ts-ignore\n${EMPTY}`, { name: "input.ts" });
-
-    assert.equal(output, `${EMPTY_BLOCK}\n${EMPTY}`);
-  });
-
-  test("KNOWN-BAD A2: a trailing comment on the previous function is deleted", () => {
-    const output = document("function a() {} // tail\nfunction b() {}\n");
-
-    assert.ok(!output.includes("// tail"));
-  });
-
-  test("KNOWN-BAD A2: a plain /* note */ counts as documentation in TypeScript", () => {
-    const source = `/* note */\n${EMPTY}`;
-
-    assert.equal(document(source, { name: "input.ts" }), source);
-  });
-});
-
-describe("modern syntax", () => {
-  for (const [title, name, source] of [
-    ["optional chaining", "input.js", "const x = a?.b;\n"],
-    ["nullish coalescing", "input.js", "const x = a ?? b;\n"],
-    ["class fields", "input.js", "class A { x = 1; }\n"],
-    ["a private field in JS", "input.js", "class A { #x = 1; }\n"],
-    ["a shebang", "input.js", `#!/usr/bin/env node\n${EMPTY}`],
-    ["types in .tsx", "input.tsx", "function a(x: string) {}\n"],
-    ["types in .mts", "input.mts", "function a(x: string) {}\n"],
-    ["a private field in TS", "input.ts", "class A { #x = 1; }\n"],
-    ["a decorator in TS", "input.ts", "@dec class A {}\n"],
-  ]) {
-    test(`KNOWN-BAD A4: ${title} crashes`, () => {
-      const result = runCli(source, { name });
-
-      assert.equal(result.status, 1);
-      assert.match(result.stderr, /Error/);
-      assert.equal(result.output, source);
-    });
-  }
-});
 
 describe("exported functions", () => {
   for (const [title, before, after, name] of [
@@ -90,7 +31,8 @@ describe("exported functions", () => {
     test(`KNOWN-BAD A5: the block lands after ${title}`, () => {
       const source = `${before}${after.replace("function()", "function ()")}`;
 
-      assert.equal(document(source), `${before}${block(name)}\n${after}`);
+      const rest = source.slice(before.length);
+      assert.equal(document(source), `${before}${block(name)}\n${rest}`);
     });
   }
 
@@ -100,30 +42,6 @@ describe("exported functions", () => {
     });
 
     assert.equal(output, `/** Mine. */\nexport ${EMPTY_BLOCK}\n${EMPTY}`);
-  });
-
-  for (const name of ["input.js", "input.ts"]) {
-    test(`KNOWN-BAD A5: a second default run on ${name} adds a block inside the signature`, () => {
-      const once = document(`export ${EMPTY}`, { name });
-
-      const twice = document(once, { name });
-
-      assert.equal(count(once, "/**"), 1);
-      assert.equal(count(twice, "/**"), 2);
-      assert.match(twice, /function \/\*\*[\s\S]*\*\/\na\(\) \{\}/);
-    });
-  }
-
-  test("KNOWN-BAD A5: -o piles up another block on every run", () => {
-    let output = document(`export ${EMPTY}`);
-    const counts = [];
-
-    for (let run = 0; run < 3; run += 1) {
-      output = document(output, { args: ["-o"] });
-      counts.push(count(output, "/**"));
-    }
-
-    assert.deepEqual(counts, [2, 3, 4]);
   });
 });
 
@@ -172,16 +90,6 @@ describe("types", () => {
   ]) {
     test(`KNOWN-BAD A8: ${title} gives ${type}`, () => {
       assert.equal(returnType(document(`${source}\n`)), type);
-    });
-  }
-
-  for (const literal of ["1", "'s'", "true"]) {
-    test(`KNOWN-BAD A8: the TypeScript literal ${literal} gives any`, () => {
-      const output = document(`function f() { return ${literal}; }\n`, {
-        name: "input.ts",
-      });
-
-      assert.equal(returnType(output), "any");
     });
   }
 
@@ -265,29 +173,6 @@ describe("output and errors", () => {
 });
 
 describe("file preservation", () => {
-  test("KNOWN-BAD A13: CRLF becomes LF", () => {
-    const output = document("function a() {\r\n  return 1;\r\n}\r\n");
-
-    assert.equal(
-      output,
-      `${block("a", [], "number")}\nfunction a() {\n  return 1;\n}\n`
-    );
-  });
-
-  test("KNOWN-BAD A13: CRLF becomes LF even with nothing to document", () => {
-    assert.equal(document("const x = 1;\r\n"), "const x = 1;\n");
-  });
-
-  test("KNOWN-BAD A13: a BOM is dropped when the first statement is documented", () => {
-    assert.equal(document(`\uFEFF${EMPTY}`), `${EMPTY_BLOCK}\n${EMPTY}`);
-  });
-
-  test("KNOWN-BAD A13: a documented function's signature is reformatted", () => {
-    const output = document("function a(b,   c) {}\n");
-
-    assert.ok(output.endsWith("\nfunction a(b, c) {}\n"));
-  });
-
   test("KNOWN-BAD A13: an unchanged file is rewritten", () => {
     withTempDir((dir) => {
       const file = path.join(dir, "input.js");

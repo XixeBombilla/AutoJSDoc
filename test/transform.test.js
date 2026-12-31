@@ -53,12 +53,14 @@ describe("transform", () => {
     });
   });
 
-  // Finding A1: JSDoc in a JavaScript file is replaced without overwrite.
-  test("counts a JavaScript block lost without overwrite as replaced", () => {
-    const result = transform(`/** Mine. */\n${ADD}`, { filename: "input.js" });
+  test("keeps a JavaScript block without overwrite", () => {
+    const source = `/** Mine. */\n${ADD}`;
 
-    assert.equal(result.added, 0);
-    assert.equal(result.replaced, 1);
+    assert.deepEqual(transform(source, { filename: "input.js" }), {
+      code: source,
+      added: 0,
+      replaced: 0,
+    });
   });
 
   test("leaves a file with no functions as it was", () => {

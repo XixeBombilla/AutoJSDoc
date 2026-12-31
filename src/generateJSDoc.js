@@ -30,8 +30,17 @@ function generateJSDoc(func) {
     if (!returnValue) return "void";
 
     switch (returnValue.type) {
-      case "Literal":
-        return typeof returnValue.value;
+      case "StringLiteral":
+        return "string";
+      case "NumericLiteral":
+        return "number";
+      case "BooleanLiteral":
+        return "boolean";
+      case "BigIntLiteral":
+        return "bigint";
+      case "NullLiteral":
+      case "RegExpLiteral":
+        return "object";
       case "BinaryExpression":
       case "CallExpression":
         return "number";

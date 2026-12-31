@@ -21,7 +21,22 @@ program
       process.exit(1);
     }
 
-    const sourceCode = fs.readFileSync(filePath, "utf8");
+    let sourceCode;
+    try {
+      // Fatal: decoding loosely would corrupt bytes far from our comments.
+      // The BOM is kept, so it is written back.
+      const decoder = new TextDecoder("utf-8", {
+        fatal: true,
+        ignoreBOM: true,
+      });
+      sourceCode = decoder.decode(fs.readFileSync(filePath));
+    } catch (error) {
+      if (error.code !== "ERR_ENCODING_INVALID_ENCODED_DATA") throw error;
+      console.error(
+        `Error: ${filePath} is not valid UTF-8; it was left unchanged.`
+      );
+      process.exit(1);
+    }
 
     const { code } = transform(sourceCode, {
       filename: filePath,
