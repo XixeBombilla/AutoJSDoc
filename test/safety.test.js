@@ -140,6 +140,38 @@ describe("the safety check itself fails on damage", () => {
     });
   }
 
+  const PARAMS = block("a", [
+    ["x", "number", "[x=1]"],
+    ["param1.y", "...any"],
+  ]);
+
+  test("but accepts every kind of parameter line", () => {
+    const source = "function a() {}\n";
+
+    compareBlocks(source, `${PARAMS}\n${source}`);
+  });
+
+  for (const [title, from, to] of [
+    ["an added line", " * @returns", " * Mine.\n * @returns"],
+    ["an unknown type", "{number}", "{Mine}"],
+    ["a name that differs from its description", "[x=1]", "[y=1]"],
+    ["a default that is not simple", "[x=1]", "[x=f()]"],
+    ["an unclosed default", "[x=1]", "[x='1]"],
+    ["an undefined name", "param1.y - param1.y", "undefined - undefined"],
+    ["another function's parameter", "of the a function", "of the b function"],
+  ]) {
+    test(`a new block with ${title}`, () => {
+      const source = "function a() {}\n";
+      const damaged = PARAMS.replace(from, to);
+      assert.notEqual(damaged, PARAMS);
+
+      assert.throws(
+        () => compareBlocks(source, `${damaged}\n${source}`),
+        assert.AssertionError
+      );
+    });
+  }
+
   test("but accepts U+2028 endings", () => {
     const added = B.replaceAll("\n", "\u2028");
     const source = "function a() {}\u2028";

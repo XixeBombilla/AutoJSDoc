@@ -22,21 +22,6 @@ import {
 const EMPTY = "function a() {}\n";
 const EMPTY_BLOCK = block("a");
 
-describe("parameter shapes", () => {
-  for (const [title, param] of [
-    ["a default", "x = 1"],
-    ["a destructured object", "{ y }"],
-    ["a destructured array", "[z]"],
-    ["a rest", "...r"],
-  ]) {
-    test(`KNOWN-BAD A6: ${title} parameter is named undefined`, () => {
-      const output = document(`function a(${param}) {}\n`);
-
-      assert.deepEqual(paramTypes(output), { undefined: "any" });
-    });
-  }
-});
-
 describe("types", () => {
   test("KNOWN-BAD A7: declared TypeScript types are ignored", () => {
     const output = document(
@@ -67,24 +52,6 @@ describe("types", () => {
   ]) {
     test(`KNOWN-BAD A8: ${title} gives ${type}`, () => {
       assert.equal(returnType(document(`${source}\n`)), type);
-    });
-  }
-
-  for (const [name, type] of [
-    ["issue", "boolean"],
-    ["hash", "boolean"],
-    ["candidate", "boolean"],
-    ["island", "boolean"],
-    ["cancel", "boolean"],
-    ["names", "string"],
-    ["textual", "string"],
-    ["listen", "Array"],
-    ["summary", "number"],
-  ]) {
-    test(`KNOWN-BAD A16: ${name} is guessed as ${type}`, () => {
-      const output = document(`function f(${name}) {}\n`);
-
-      assert.deepEqual(paramTypes(output), { [name]: type });
     });
   }
 });

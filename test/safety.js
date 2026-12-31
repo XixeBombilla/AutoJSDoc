@@ -25,6 +25,46 @@ const NEXT_COMMENT = sticky(String.raw`\s*(${COMMENT})`);
 const DIRECTIVE =
   /^(@ts-ignore|@ts-expect-error|eslint-disable-next-line|prettier-ignore|biome-ignore|\$FlowFixMe|deno-lint-ignore|oxlint-disable-next-line|(istanbul|c8|v8)\s+ignore|[@#]__\w+__)/;
 
+// What may stand between the first and last line of a new block.
+const WORD_NAME = String.raw`[\p{ID_Start}$_][\p{ID_Continue}$\u200C\u200D]*`;
+const DEFAULT = String.raw`(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|-?(?:\d|\.\d)[\w.+-]*|${WORD_NAME}|\{\}|\[\])`;
+const PATH = String.raw`${WORD_NAME}(?:\.(?:${WORD_NAME}|\d+))*`;
+const PARAM_TYPE = String.raw`(?:\.\.\.any|any|number|string|boolean|bigint|RegExp|Object|Array|Function)`;
+const PARAM_LINE = new RegExp(
+  String.raw`^ \* @param \{${PARAM_TYPE}\} (?:(?<plain>${PATH})|\[(?<optional>${PATH})(?:=${DEFAULT})?\]) - (?<name>${PATH}) of the (?<owner>\S+) function\.$`,
+  "u"
+);
+
+/** Fail unless every line of a new block is one the tool may write. */
+function assertWellFormed(block) {
+  const [open, description, ...rest] = block
+    .split(new RegExp(BREAK))
+    .map((line, index) => (index === 0 ? line : line.replace(/^\s*/, " ")));
+  const close = rest.pop();
+  const returns = rest.pop();
+  const name = description?.match(
+    /^ \* (\S+) - Automatically generated function description\.$/
+  )?.[1];
+  const owner = returns?.match(
+    /^ \* @returns \{\w+\} - The result of (\S+)\.$/
+  )?.[1];
+
+  assert.ok(
+    open === "/**" && close === " */" && name !== undefined && owner === name,
+    `a new block of another shape: ${block}`
+  );
+  for (const line of rest) {
+    const found = line.match(PARAM_LINE)?.groups;
+    assert.ok(
+      found &&
+        (found.plain ?? found.optional) === found.name &&
+        found.name !== "undefined" &&
+        found.owner === name,
+      `a line a new block may not have: ${line}`
+    );
+  }
+}
+
 const matchAt = (pattern, text, index) => {
   pattern.lastIndex = index;
   return pattern.exec(text)?.[0];
@@ -313,6 +353,7 @@ export function compareBlocks(
         !(gap && output.startsWith(old, after + gap.length));
       const style = assertLaidOut(source, output, j, block);
       const { eol, indent } = style;
+      assertWellFormed(block);
       assert.ok(!followsExport(output, j), "a block written after export");
       assertAboveItsFunction(output, after, block, {
         inserted: !isReplacement,

@@ -1,20 +1,11 @@
+import describeParams from "./params.js";
+
 function generateJSDoc(func) {
   const functionName = func.id?.name || "anonymousFunction";
 
-  const inferType = (paramName) => {
-    if (/^(num|count|total|sum|amount)/i.test(paramName)) return "number";
-    if (/^(str|text|message|name)/i.test(paramName)) return "string";
-    if (/^(is|has|can|should)/i.test(paramName)) return "boolean";
-    if (/^(arr|list|items|values)/i.test(paramName)) return "Array";
-    if (/^(cb|callback|fn|handler)/i.test(paramName)) return "Function";
-    return "any";
-  };
-
-  const params = func.params.map(
-    (param) =>
-      ` * @param {${inferType(param.name)}} ${param.name} - ${
-        param.name
-      } of the ${functionName} function.`
+  const params = describeParams(func.params).map(
+    ({ type, name, label }) =>
+      ` * @param {${type}} ${label} - ${name} of the ${functionName} function.`
   );
 
   const inferReturnType = (node) => {

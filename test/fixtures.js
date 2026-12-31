@@ -77,6 +77,16 @@ export const fixtures = [
     "/** @jsxImportSource @emotion/react */\nfunction A() { return <b/>; }\n",
   ],
   ["export", "a.js", "export function a() {}\n"],
+  [
+    "every parameter shape",
+    "a.js",
+    "function f({ a = 1, b: { c } }, [x], n = 5, ...rest) {}\n",
+  ],
+  [
+    "defaults that look like comment text",
+    "a.js",
+    "function f(a = '*/', b = '/**', c = '@license', d = 'Copyright 2020') {}\n",
+  ],
   ["export default", "a.js", "export default function () {}\n"],
   ["export async", "a.js", "export default async function a() {}\n"],
   [
