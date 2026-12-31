@@ -15,8 +15,8 @@ Each task is small enough for one builder session.
 | T6 | Clean block formatting, new golden output | T5 | — | builder | done |
 | T7 | Parameter shapes and stricter name guesses | T6 | — | builder | done |
 | T8 | Use declared TypeScript types | T7 | — | builder | done |
-| T9 | Return type inference | T8 | — | builder | in_progress |
-| T10 | `--all-functions` flag | T9 | — | builder | todo |
+| T9 | Return type inference | T8 | — | builder | done |
+| T10 | `--all-functions` flag | T9 | — | builder | in_progress |
 | T11 | CLI output, errors, version and package metadata | T10 | — | builder | todo |
 | T12 | Several files and safe writes | T11 | — | builder | todo |
 | T13 | @babel/parser 8 and the new Node minimum | T12 | — | builder | todo |
@@ -259,8 +259,8 @@ Files: src/returns.js, src/generateJSDoc.js, examples/example.js (+ tests)
 Action: Used only when no return type is declared. Collect every `return` in the body, without entering nested
 functions or classes.
 - Comparisons, `!`, `in` and `instanceof` give `boolean`; arithmetic gives `number`; `typeof` and templates give `string`.
-- `+` gives `string` if either side is a string literal, a template or a parameter documented as `string`. Otherwise it
-  stays `number`, as today.
+- `+` gives `string` if either side is a string literal, a template or a parameter documented as `string`. It gives `number`
+  only if each side is a known number or a plain parameter (so `add(a, b)` stays as today), otherwise `any`.
 - `new Foo()` gives `Foo`. Unknown calls, `await` and identifiers give `any`. A conditional combines both branches.
 - Different types become a union without duplicates; any `any` makes the result `any`. A bare `return;` next to a value
   adds `undefined`.

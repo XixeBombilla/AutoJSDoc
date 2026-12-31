@@ -12,7 +12,6 @@ import {
   block,
   document,
   documentedNames,
-  returnType,
   runCli,
   spawnCli,
   withTempDir,
@@ -20,30 +19,6 @@ import {
 
 const EMPTY = "function a() {}\n";
 const EMPTY_BLOCK = block("a");
-
-describe("types", () => {
-  for (const [title, source, type] of [
-    ["a call", "function f() { return g(); }", "number"],
-    ["a comparison", "function f(x) { return x === 1; }", "number"],
-    ["a string join", "function f() { return 'a' + 'b'; }", "number"],
-    ["a return inside an if", "function f(x) { if (x) { return 1; } }", "void"],
-    ["a value after a bare return", "function f(x) { if (x) return; return 1; }", "number"],
-    ["an async function", "async function f() { return 1; }", "number"],
-    ["a generator", "function* f() { yield 1; }", "void"],
-    ["null", "function f() { return null; }", "object"],
-    ["a regular expression", "function f() { return /r/; }", "object"],
-    ["a negation", "function f(x) { return !x; }", "any"],
-    ["a negative number", "function f() { return -1; }", "any"],
-    ["a template", "function f() { return `t`; }", "any"],
-    ["typeof", "function f(x) { return typeof x; }", "any"],
-    ["new", "function f() { return new Date(); }", "any"],
-    ["a conditional", "function f(x) { return x ? 1 : 2; }", "any"],
-  ]) {
-    test(`KNOWN-BAD A8: ${title} gives ${type}`, () => {
-      assert.equal(returnType(document(`${source}\n`)), type);
-    });
-  }
-});
 
 describe("reach", () => {
   test("KNOWN-BAD A9: arrows and methods are skipped silently", () => {

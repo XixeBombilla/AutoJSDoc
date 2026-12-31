@@ -120,10 +120,10 @@ describe("literal returns in JavaScript and TypeScript", () => {
     ["1", "number"],
     ["'s'", "string"],
     ["false", "boolean"],
-    ["null", "object"],
-    ["/r/", "object"],
+    ["null", "null"],
+    ["/r/", "RegExp"],
     ["1n", "bigint"],
-    ["`t`", "any"],
+    ["`t`", "string"],
   ]) {
     test(`${literal} gives ${type}`, () => {
       for (const filename of ["a.js", "a.ts"]) {

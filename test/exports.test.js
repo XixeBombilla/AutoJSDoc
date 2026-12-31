@@ -8,6 +8,13 @@ import { v1Block, v1Output } from "./v1.js";
 const run = (source, options) =>
   assertSafe(source, { filename: "a.js", ...options });
 const NEW = block("a");
+const ASYNC = block("a", [], "Promise<void>");
+
+/** What an empty function gives back, by its header. */
+const gives = (source) => {
+  if (source.includes("function*")) return "Generator";
+  return /\basync\b/.test(source) ? "Promise<void>" : "void";
+};
 const HAND = "/** Mine. */";
 const OLD = v1Block("a");
 const IN = v1Block("a", [], "void", "");
@@ -39,7 +46,8 @@ describe("a new block goes above the export", () => {
       for (const overwrite of [false, true]) {
         const result = run(source, { overwrite });
 
-        assert.equal(result.code, `${block(name)}\n${source}`);
+        const expected = block(name, [], gives(source));
+        assert.equal(result.code, `${expected}\n${source}`);
         assert.equal(result.added, 1);
       }
     });
@@ -109,7 +117,8 @@ describe("docs above export are the function's", () => {
     test(JSON.stringify(after), () => {
       const source = `${HAND}\nexport ${after}`;
 
-      const result = overwrites(source, `${NEW}\nexport ${after}`, {
+      const docs = after.includes("async") ? ASYNC : NEW;
+      const result = overwrites(source, `${docs}\nexport ${after}`, {
         replaces: [HAND],
       });
 
@@ -181,7 +190,7 @@ describe("docs between async and function", () => {
     test(JSON.stringify(before), () => {
       const result = overwrites(
         `${before}${HAND} function a() {}\n`,
-        `${NEW}\n${before}function a() {}\n`,
+        `${ASYNC}\n${before}function a() {}\n`,
         { moves: [0] }
       );
 
@@ -193,7 +202,7 @@ describe("docs between async and function", () => {
   test("after another comment", () => {
     overwrites(
       `export async /* k */ ${HAND} function a() {}\n`,
-      `${NEW}\nexport async /* k */ function a() {}\n`,
+      `${ASYNC}\nexport async /* k */ function a() {}\n`,
       { moves: [0] }
     );
   });
@@ -202,7 +211,7 @@ describe("docs between async and function", () => {
     const source = `async function ${HAND} a() {}\n`;
 
     for (const overwrite of [false, true]) {
-      assert.equal(run(source, { overwrite }).code, `${NEW}\n${source}`);
+      assert.equal(run(source, { overwrite }).code, `${ASYNC}\n${source}`);
     }
   });
 });

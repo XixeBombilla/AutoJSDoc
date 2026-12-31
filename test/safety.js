@@ -31,6 +31,10 @@ const DEFAULT = String.raw`(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|-?(?:\d|\.\d)[
 const PATH = String.raw`${WORD_NAME}(?:\.(?:${WORD_NAME}|\d+))*`;
 // The types a block may name without the source declaring them.
 const PARAM_TYPE = /^(?:\.\.\.any|any|number|string|boolean|bigint|RegExp|Object|Array|Function)$/;
+// What an inferred `@returns` may name, besides classes the source constructs.
+const RETURN_TYPES = new Set(
+  "void undefined null number string boolean bigint RegExp Object Array Function Generator AsyncGenerator".split(" ")
+);
 const PARAM_LINE = new RegExp(
   String.raw`^ \* @param \{(?<type>.+)\} (?:(?<plain>${PATH})|\[(?<optional>${PATH})(?:=${DEFAULT})?\]) - (?<name>${PATH}) of the (?<owner>\S+) function\.$`,
   "u"
@@ -46,6 +50,41 @@ function squash(text) {
     .replace(/ (?![\w$])|(?<![\w$]) /g, "")
     .replace(/,(?=[>)\]}]|$)/g, "")
     .replace(/(^|[<([{:,=>?])[|&]/g, "$1");
+}
+
+/** The dotted name of every class the source calls `new` on. */
+function constructedNames(source, filename) {
+  const names = new Set();
+  const text = source.replace(/^\uFEFF/, "");
+  const nodes = [read(text, filename).program];
+  for (const node of nodes) {
+    if (node.type === "NewExpression") {
+      const { start, end } = node.callee;
+      const name = text.slice(start, end).replace(/\s+/g, "");
+      if (new RegExp(`^${PATH}$`, "u").test(name)) names.add(name);
+    }
+    for (const value of Object.values(node)) {
+      for (const child of [value].flat()) {
+        if (typeof child?.type === "string") nodes.push(child);
+      }
+    }
+  }
+  return names;
+}
+
+/**
+ * Whether `type` is `any`, or a union of known names without repeats, either of
+ * them possibly in one `Promise<…>`.
+ */
+function isInferred(type, { source, filename }) {
+  const inner = type.match(/^Promise<(.+)>$/)?.[1] ?? type;
+  if (inner === "any") return true;
+  const parts = inner.split(" | ");
+  const unknown = parts.filter((part) => !RETURN_TYPES.has(part));
+  if (new Set(parts).size !== parts.length) return false;
+  if (unknown.length === 0) return true;
+  const constructed = constructedNames(source, filename);
+  return unknown.every((part) => constructed.has(part));
 }
 
 /** The text of every type a TS source declares, from a parse of our own. */
@@ -112,7 +151,8 @@ function assertWellFormed(block, declared) {
   )?.groups;
   const owner =
     result &&
-    (/^\w+$/.test(result.type) || isDeclared(result.type, declared))
+    (isInferred(result.type, declared) ||
+      isDeclared(result.type, declared))
       ? result.owner
       : undefined;
 
@@ -372,7 +412,8 @@ export function compareBlocks(
   output,
   { filename, overwrite = false, replaces = [], removes = [], moves = [] } = {}
 ) {
-  const declared = { source, types: declaredTypes(source, filename) };
+  const types = declaredTypes(source, filename);
+  const declared = { source, filename: filename ?? "a.js", types };
   if (!overwrite) removes = moves = [];
   const regions = removalRegions(source, removes, moves);
   let region = 0;

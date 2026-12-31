@@ -2,6 +2,12 @@
 
 Newest first. One entry per decision.
 
+## 2026-12-31 — Unknown `+` results are documented as `any`
+- Context: real code showed string joins such as `path + ext` documented as `number`
+- Decision: `number` only when each side is a known number or a plain parameter; otherwise `any`, because a wrong type is worse than none
+- Alternatives: keep `number` for every unknown `+`, as v1 did
+- Decided by: lead (routine)
+
 ## 2026-12-31 — GitHub Action for pull requests, in 2.0.0
 - Context: the human suggested a workflow that fixes missing JSDoc on pull requests
 - Decision: add `--check` (T19) and an action with fix and check modes (T20), built before the docs and release tasks and shipped with 2.0.0

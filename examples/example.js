@@ -21,7 +21,7 @@ function add(a, b) {
 /**
  * sorting - Automatically generated function description.
  * @param {Array} arr - arr of the sorting function.
- * @returns {number} - The result of sorting.
+ * @returns {any} - The result of sorting.
  */
 function sorting(arr) {
   return arr.sort((a, b) => a - b);

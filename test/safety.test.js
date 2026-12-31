@@ -56,6 +56,22 @@ describe("the safety check itself fails on damage", () => {
   const HAND = "/** Mine. */";
   const O = { overwrite: true };
 
+  for (const type of [
+    "Banana",
+    "any | string",
+    "string | string",
+    "Promise<Banana>",
+    "Promise<Promise<void>>",
+    "string | ",
+  ]) {
+    test(`a return type of ${type}`, () => {
+      const source = "function a() {}\n";
+      const output = `${block("a", [], type)}\n${source}`;
+
+      assert.throws(() => compareBlocks(source, output), /another shape/);
+    });
+  }
+
   test("but accepts a declared leftover being taken out", () => {
     compareBlocks(
       `export ${B}\nfunction a() {}\n`,
