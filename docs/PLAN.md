@@ -7,8 +7,8 @@ PRD: docs/PRD.md (describes what exists). Approved scope: findings A1–A19 in d
 Each task is small enough for one builder session.
 | ID | Task | Depends on | Kit module | Agent | Status |
 |---|---|---|---|---|---|
-| T1 | Characterise v1 with tests that spawn the CLI | — | — | builder | todo |
-| T2 | Untrack node_modules, fill .gitignore, add CI | T1 | — | builder | todo |
+| T1 | Characterise v1 with tests that spawn the CLI | — | — | builder | done |
+| T2 | Untrack node_modules, fill .gitignore, add CI | T1 | — | builder | in_progress |
 | T3 | Extract a pure `transform(source, options)` | T2 | — | builder | todo |
 | T4 | One parser, insert text instead of reprinting, keep other comments | T3 | — | builder | todo |
 | T5 | Exported functions and blocks v1 left behind | T4 | — | builder | todo |
@@ -47,7 +47,7 @@ Human review happens after these task groups: <T1–T6>, <T7–T12>, <T13–T18>
 - **T13–T18, modern package:** dependencies, TypeScript, CI, docs, tarball check. Ends at the release gate.
 
 ## Human decision
-- [ ] Approved on <date>
+- [x] Approved on 2026-12-30
 
 ## Coverage
 | Finding | Closed by | | Finding | Closed by |
@@ -170,7 +170,8 @@ Action:
 - `generateJSDoc.js`: handle Babel's literal nodes, so string, number, boolean and null returns don't regress in JS.
 - For exports, keep today's placement; T5 changes it. Remove `recast`.
 Done when:
-- KNOWN-BAD tests for A1, A2, A4 and A13 (CRLF) are flipped. The golden and reach tests pass unedited.
+- KNOWN-BAD tests for A1, A2, A4 and A13 (CRLF, BOM, reformatted signature) are flipped; "an unchanged file is rewritten" waits
+  for T12. A trailing `// tail` on the previous function survives. The golden and reach tests pass unedited.
 - Without `-o`, existing JSDoc in JS and TS is untouched, and a second run changes nothing.
 - With `-o`, a license header, `//` note, `eslint-disable-next-line`, `@ts-ignore` and trailing comment around the
   function all survive in order, and the directives still sit next to the function.
@@ -191,13 +192,17 @@ Review: code-reviewer as well as typescript-reviewer
 Closes: A5
 Files: src/comments.js, src/findFunctions.js, src/transform.js (+ tests)
 Action: For `export` and `export default` functions, treat the export statement as the place to look for and insert
-blocks. Also look between `export` and `function`: a `/**` block there counts as existing docs.
+blocks. Also look between `export` and `function`: a `/**` block there counts as existing docs. T1 showed that v1, run
+again, also leaves blocks inside the signature (`function /** … */ a()`, `function() /** … */ {}`), one more per run. Only
+blocks with v1's generated text count there; a hand-written comment in a signature is never touched.
 Done when:
 - A new block goes above `export`, `export default`, `export async` and `export default async`, and above an unnamed
   default export.
 - Docs above `export` are recognised, so there is no second block.
 - A file processed by v1 (block after `export`) is unchanged without `-o`. With `-o` it ends with exactly one block,
   above `export`. The same holds when both positions have a block.
+- v1 output after two default runs, and after three `-o` runs, ends with exactly one block above `export` with `-o`, and is
+  left alone without it. `/** @type {X} */` inline parameter comments survive.
 - Non-JSDoc comments between `export` and `function` stay where they are.
 - Running `-o` twice gives the same result as once. KNOWN-BAD A5 is flipped.
 Risk: medium — files already processed by v1 are the common case.
@@ -205,7 +210,7 @@ Risk: medium — files already processed by v1 are the common case.
 ### T6 — Clean block formatting, new golden output
 Closes: A19
 Files: src/generateJSDoc.js, examples/example.js, examples/example.ts (+ tests)
-Action: Put `*/` on its own line and drop the blank line when there are no parameters. Regenerate both examples.
+Action: Update the `block()` test helper once, rather than each test. Put `*/` on its own line and drop the blank line when there are no parameters. Regenerate both examples.
 Done when: the golden test matches the new examples, whose diff touches only comment endings; a function without
 parameters has no empty line; nested functions have every block line indented correctly; v1 blocks with the glued `*/`
 are recognised and replaced by `-o`; KNOWN-BAD A19 is flipped.

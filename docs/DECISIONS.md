@@ -2,11 +2,11 @@
 
 Newest first. One entry per decision.
 
-## 2026-12-30 — Edit source text directly instead of upgrading recast (proposed in PLAN.md)
+## 2026-12-30 — Edit source text directly instead of upgrading recast (PLAN.md)
 - Context: the tool only adds or replaces comments, but recast reprints code and re-parses it with esprima, which causes several crashes
-- Decision: parse with Babel, insert text at positions, drop recast; takes effect when the plan is approved
+- Decision: parse with Babel, insert text at positions, drop recast; approved with the plan
 - Alternatives: keep recast with `tokens: true` and upgrade it (the fallback if T4 fails review twice)
-- Decided by: agent, pending human approval
+- Decided by: agent, approved by human
 
 ## 2026-12-30 — Plan all 19 audit findings
 - Context: audit review (AUDIT.md)
