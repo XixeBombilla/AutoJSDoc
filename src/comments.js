@@ -8,9 +8,10 @@ const WORD = /[\p{ID_Continue}$\u200C\u200D]/u;
 const DIRECTIVE =
   /^(@ts-ignore|@ts-expect-error|eslint-disable-next-line|prettier-ignore|biome-ignore|\$FlowFixMe|deno-lint-ignore|oxlint-disable-next-line|(istanbul|c8|v8)\s+ignore|[@#]__\w+__)/;
 
-// Tags of blocks that describe the file or a type, not the function below.
+// Tags of blocks that describe the file or a type, not the function below. They
+// count only at the start of a comment line; further along, they are prose.
 const FILE_TAG =
-  /(?<![\w{@])@(license|preserve|copyright|file|fileoverview|overview|module|typedef|callback|import|jsx|jsxImportSource|jsxRuntime|jsxFrag|flow|format|refresh|jest-environment|vitest-environment)(?![\w$/-])/;
+  /^[\s*]*@(license|preserve|copyright|file|fileoverview|overview|module|typedef|callback|import|jsx|jsxImportSource|jsxRuntime|jsxFrag|flow|format|refresh|jest-environment|vitest-environment)(?![\w$/-])/m;
 
 // A comment line that starts like a license notice; a mention further along a
 // sentence is documentation.
@@ -158,10 +159,24 @@ export function insertion(file, position, block) {
   return { start: position, end: position, text };
 }
 
-/** An edit putting `block` where `comment` is. */
-export function replacement(file, comment, block) {
-  const text = layOut(block, lineStyle(file, comment.start));
-  return { start: comment.start, end: comment.end, text };
+/**
+ * An edit putting `block` where `comment` is. If the code at `codeStart` is on
+ * the line where the comment ends, it is moved to a line of its own.
+ */
+export function replacement(file, comment, block, codeStart) {
+  const { source } = file;
+  const style = lineStyle(file, comment.start);
+  let { end } = comment;
+  let text = layOut(block, style);
+
+  if (!LINE_BREAK.test(source.slice(end, codeStart))) {
+    const spaces = /[^\S\r\n\u2028\u2029]*/y;
+    spaces.lastIndex = end;
+    end += spaces.exec(source)[0].length;
+    text += style.eol + style.indent;
+  }
+
+  return { start: comment.start, end, text };
 }
 
 /**

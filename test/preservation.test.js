@@ -1,4 +1,4 @@
-// Findings fixed by T4, moved here from known-bad.test.js and flipped.
+// Fixed findings, moved here from known-bad.test.js and flipped.
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
@@ -197,5 +197,14 @@ describe("encoding", () => {
     const source = "// café 🚀\nfunction a() {}\n";
 
     assert.equal(document(source), `// café 🚀\n${EMPTY_BLOCK}\n${EMPTY}`);
+  });
+});
+
+describe("block layout", () => {
+  test("A19: */ has its own line, and no blank line without parameters", () => {
+    const output = document(EMPTY);
+
+    assert.ok(output.includes("description.\n * @returns"));
+    assert.ok(output.includes("The result of a.\n */\n"));
   });
 });

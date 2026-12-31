@@ -206,6 +206,30 @@ function assertLaidOut(source, output, start, block) {
   return { eol, indent };
 }
 
+// Spaces and one-line block comments, then code: not a line break, a `//`
+// comment or the end of the file.
+const CODE_ON_LINE = sticky(
+  String.raw`${SPACES}(?:\/\*(?:(?!\*\/)${NOT_BREAK})*\*\/${SPACES})*(?!\/[/*])\S`
+);
+
+/**
+ * After the block replacing the comment that ends at `i`: code that was on that
+ * line must now start its own, with the block's line ending and indentation.
+ * Returns where to go on in `source` and in `output`.
+ */
+function afterReplaced(source, output, i, j, { eol, indent }) {
+  if (matchAt(CODE_ON_LINE, source, i) === undefined) return { i, j };
+  assert.equal(
+    output.slice(j, j + eol.length + indent.length),
+    eol + indent,
+    "code on the line of a replaced block"
+  );
+  return {
+    i: i + matchAt(sticky(SPACES), source, i).length,
+    j: j + eol.length + indent.length,
+  };
+}
+
 /** A directive right above a function in `source` must still be there. */
 function assertDirectivesAdjacent(source, output) {
   const between = String.raw`(?:\s|\/\/${NOT_BREAK}*|\/\*(?!\*)(?:(?!\*\/)[\s\S])*\*\/)*`;
@@ -269,15 +293,17 @@ export function compareBlocks(
     if (block && source.startsWith(block, i)) {
       // With -o, an identical block above its function counts as replaced.
       const { comments, code } = commentsFrom(output, j + block.length);
-      if (
+      const isReplaced =
         overwrite &&
         !comments.some((c) => c.startsWith("/**")) &&
-        startsItsFunction(output, code, block)
-      ) {
-        replaced.push(block);
-      }
+        startsItsFunction(output, code, block);
+      const style = isReplaced && assertLaidOut(source, output, j, block);
       i += block.length;
       j += block.length;
+      if (isReplaced) {
+        replaced.push(block);
+        ({ i, j } = afterReplaced(source, output, i, j, style));
+      }
     } else if (block) {
       const after = j + block.length;
       const gap = matchAt(BREAK_AND_INDENT, output, after);
@@ -285,7 +311,8 @@ export function compareBlocks(
       const isReplacement =
         old !== undefined &&
         !(gap && output.startsWith(old, after + gap.length));
-      const { eol, indent } = assertLaidOut(source, output, j, block);
+      const style = assertLaidOut(source, output, j, block);
+      const { eol, indent } = style;
       assert.ok(!followsExport(output, j), "a block written after export");
       assertAboveItsFunction(output, after, block, {
         inserted: !isReplacement,
@@ -293,8 +320,7 @@ export function compareBlocks(
 
       if (isReplacement) {
         replaced.push(old);
-        i += old.length;
-        j = after;
+        ({ i, j } = afterReplaced(source, output, i + old.length, after, style));
       } else {
         assert.equal(gap, eol + indent, "the line after a new block");
         inserted += 1;

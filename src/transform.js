@@ -62,8 +62,8 @@ function keywordStart(file, node) {
 /**
  * The edits for one function. Its docs are the block above it (above `export`,
  * if exported), else the nearest one before the `function` keyword (after
- * `export` or `async`), which
- * `overwrite` moves up. Other hand-written comments stay where they are.
+ * `export` or `async`), which `overwrite` moves up. Other hand-written comments
+ * stay where they are.
  */
 function documentFunction(file, found, overwrite) {
   const { node, statement } = found;
@@ -90,7 +90,9 @@ function documentFunction(file, found, overwrite) {
 
   if (doc && locked) return { ...unchanged, edits };
   edits.push(
-    doc ? replacement(file, doc, block) : insertion(file, insertAt, block)
+    doc
+      ? replacement(file, doc, block, statement.start)
+      : insertion(file, insertAt, block)
   );
   const replaced = doc || moved ? 1 : 0;
   return { edits, added: 1 - replaced, replaced };

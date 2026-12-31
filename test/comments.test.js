@@ -148,7 +148,9 @@ describe("what is JSDoc", () => {
       assert.equal(overwritten.replaced, 1);
       assert.equal(
         overwritten.code,
-        source.replace(comment, () => NEW)
+        // Code on the comment's line moves to its own.
+        source.replace(`${comment} function`, `${comment}\nfunction`)
+          .replace(comment, () => NEW)
       );
     });
   }
@@ -282,6 +284,73 @@ describe("placement", () => {
     assert.equal(run(code).code, code);
     const replaces = code.match(/\/\*\*[\s\S]*?\*\//g);
     assert.equal(run(code, { overwrite: true, replaces }).code, code);
+  });
+});
+
+describe("a tag in the prose does not make a block file-level", () => {
+  for (const comment of [
+    "/** Inlines every `@import` rule. */",
+    "/** Adds the @format pragma. */",
+    "/**\n * Formats.\n * @example\n * // uses the @format pragma\n */",
+  ]) {
+    test(JSON.stringify(comment), () => {
+      const source = `${comment}\n${FN}`;
+
+      assert.equal(run(source).code, source);
+      assert.equal(
+        run(source, { overwrite: true, replaces: [comment] }).code,
+        `${NEW}\n${FN}`
+      );
+    });
+  }
+
+  for (const comment of [
+    "/** @flow strict */",
+    "/**@license MIT */",
+    "/**\n * Acme.\n * @copyright me\n * @license MIT\n */",
+    "/**\n@module x\n*/",
+  ]) {
+    test(`a tag starting a line still counts: ${JSON.stringify(comment)}`, () => {
+      const source = `${comment}\n${FN}`;
+
+      assert.equal(run(source).code, `${comment}\n${NEW}\n${FN}`);
+    });
+  }
+});
+
+describe("code on the line of a replaced block", () => {
+  const MINE = "/** Mine. */";
+  const overwrite = (source, replaces = [MINE]) =>
+    run(source, { overwrite: true, replaces }).code;
+
+  for (const [title, source, expected] of [
+    ["the function", `${MINE} ${FN}`, `${NEW}\n${FN}`],
+    ["the function, unspaced", `${MINE}${FN}`, `${NEW}\n${FN}`],
+    ["an export", `${MINE} export ${FN}`, `${NEW}\nexport ${FN}`],
+    ["a comment, then it", `${MINE} /* x */ ${FN}`, `${NEW}\n/* x */ ${FN}`],
+    [
+      "an indented function with CRLF",
+      `if (x) {\r\n\t${MINE} function a() {}\r\n}\r\n`,
+      `if (x) {\r\n\t${NEW.replaceAll("\n", "\r\n\t")}\r\n\tfunction a() {}\r\n}\r\n`,
+    ],
+  ]) {
+    test(`${title} starts its own line`, () => {
+      assert.equal(overwrite(source), expected);
+    });
+  }
+
+  test("an identical block glued to its function is split off too", () => {
+    assert.equal(overwrite(`${NEW} ${FN}`, [NEW]), `${NEW}\n${FN}`);
+  });
+
+  test("a // comment after the block stays on its line", () => {
+    assert.equal(overwrite(`${MINE} // why\n${FN}`), `${NEW} // why\n${FN}`);
+  });
+
+  test("a directive above keeps the block and its function together", () => {
+    const source = `// @ts-ignore\n${MINE} ${FN}`;
+
+    assert.equal(overwrite(source, []), source);
   });
 });
 

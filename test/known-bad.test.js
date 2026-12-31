@@ -197,11 +197,4 @@ describe("package", () => {
       assert.equal(manifest[field], undefined, field);
     }
   });
-
-  test("A19: */ has its own line, and no blank line without parameters", () => {
-    const output = document(EMPTY);
-
-    assert.ok(output.includes("description.\n * @returns"));
-    assert.ok(output.includes("The result of a.\n */\n"));
-  });
 });

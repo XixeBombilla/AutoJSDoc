@@ -2,8 +2,8 @@
  * The function declarations to document, in source order, as
  * `{ node, statement, previousEnd }`. `statement` is what the docs go above: the
  * `export` statement holding the function, else the function itself.
- * `previousEnd` is where the preceding statement of the same list ends; for the first one, where the `{` or `case x:` that opens the
- * list is.
+ * `previousEnd` is where the preceding statement of the same list ends; for the
+ * first one, where the `{` or `case x:` that opens the list is.
  *
  * A declaration nested in another function declaration is not reached.
  */

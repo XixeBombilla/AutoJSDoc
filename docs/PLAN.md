@@ -106,7 +106,7 @@ variable, property or member. Computed keys and unnamed functions use `anonymous
 - It starts with exactly `/**`. `/* … */`, `/*! … */`, `/*** … */`, `/**/` and `//` are never JSDoc.
 - It sits before the function with only whitespace or other comments between them. Blank lines are allowed, as today.
 - File-level blocks don't count: those with `@license`, `@preserve`, `@copyright`, `@file`, `@fileoverview`,
-  `@overview`, `@module`, `@typedef` or `@callback`. So does an untagged license header, wherever it
+  `@overview`, `@module`, `@typedef` or `@callback` at the start of a comment line. So does an untagged license header, wherever it
   sits: no `@param`, `@arg`, `@argument`, `@return` or `@returns`, and a comment line that starts with
   `SPDX-License-Identifier`, with `Copyright` plus a year, `(c)` or `©`, or with `Licensed under` (also after
   "This file/code/source code/software is").
@@ -270,8 +270,11 @@ Risk: medium — falling off the end of a function isn't detected; accepted and 
 
 ### T10 — `--all-functions` flag
 Closes: A9 (flag)
-Files: src/findFunctions.js, src/transform.js, src/generateJSDoc.js, bin/cli.js (+ tests)
-Action: Add the `allFunctions` option and flag, exactly as in the flag table. Arrow functions with an expression body
+Files: src/findFunctions.js, src/transform.js, src/generateJSDoc.js, bin/cli.js, test/safety.js (+ tests)
+Action: First, with no behaviour change: `findFunctions` returns each function's name, statement and where its signature starts,
+and the other modules use only those instead of searching for the word `function`. Rework `test/safety.js` the same way: a
+block must sit above the statement that holds its function, worked out from its own Babel parse, for every kind of function.
+Then add the `allFunctions` option and flag, exactly as in the flag table. Arrow functions with an expression body
 infer their return type from that expression.
 Done when:
 - Without the flag, the T1 reach tests pass unedited.
