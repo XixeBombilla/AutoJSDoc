@@ -1,35 +1,48 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { describe, test } from "node:test";
-import { fixtures } from "./fixtures.js";
+import { fixtures, flagFixtures } from "./fixtures.js";
 import { block } from "./helpers.js";
 import { assertSafe, compareBlocks } from "./safety.js";
 
 describe("safety check on every fixture", () => {
-  for (const [title, filename, source, replaces = [], taken] of fixtures) {
-    test(title, () => {
-      const crlf = source.replace(/(?<!\r)\n/g, "\r\n");
+  /** Run `source` as written, with CRLF endings and with a BOM, in both modes. */
+  function inEveryForm(source, replaces, options) {
+    const crlf = source.replace(/(?<!\r)\n/g, "\r\n");
 
-      for (const variant of [source, crlf, `\uFEFF${source}`]) {
-        for (const overwrite of [false, true]) {
-          const { code } = assertSafe(variant, {
-            ...taken,
-            filename,
-            overwrite,
-            replaces:
-              variant === crlf
-                ? replaces.map((comment) =>
-                    comment.replace(/(?<!\r)\n/g, "\r\n")
-                  )
-                : replaces,
-          });
+    for (const variant of [source, crlf, `\uFEFF${source}`]) {
+      for (const overwrite of [false, true]) {
+        const { code } = assertSafe(variant, {
+          ...options,
+          overwrite,
+          replaces:
+            variant === crlf
+              ? replaces.map((comment) =>
+                  comment.replace(/(?<!\r)\n/g, "\r\n")
+                )
+              : replaces,
+        });
 
-          assert.equal(code.startsWith("\uFEFF"), variant.startsWith("\uFEFF"));
-          if (variant === crlf && !/(?<!\r)\n/.test(crlf)) {
-            assert.doesNotMatch(code, /(?<!\r)\n/, "an LF was added");
-          }
+        assert.equal(code.startsWith("\uFEFF"), variant.startsWith("\uFEFF"));
+        if (variant === crlf && !/(?<!\r)\n/.test(crlf)) {
+          assert.doesNotMatch(code, /(?<!\r)\n/, "an LF was added");
         }
       }
+    }
+  }
+
+  for (const [title, filename, source, replaces = [], taken] of fixtures) {
+    test(title, () => {
+      for (const allFunctions of [false, true]) {
+        inEveryForm(source, replaces, { ...taken, filename, allFunctions });
+      }
+    });
+  }
+
+  for (const [title, filename, source, replaces = []] of flagFixtures) {
+    test(`--all-functions: ${title}`, () => {
+      inEveryForm(source, [], { filename });
+      inEveryForm(source, replaces, { filename, allFunctions: true });
     });
   }
 
@@ -254,6 +267,37 @@ describe("the safety check itself fails on damage", () => {
   }
 });
 
+describe("the safety check keeps blocks that type a function", () => {
+  const NEW = block("a");
+
+  for (const tag of ["@type {F}", "@satisfies {F}", "@overload"]) {
+    const doc = `/** ${tag} */`;
+
+    test(`rejects replacing ${tag}`, () => {
+      assert.throws(
+        () =>
+          compareBlocks(`${doc}\nfunction a() {}\n`, `${NEW}\nfunction a() {}\n`, {
+            overwrite: true,
+            replaces: null,
+          }),
+        /types its function/
+      );
+    });
+
+    test(`rejects moving ${tag}`, () => {
+      assert.throws(
+        () =>
+          compareBlocks(
+            `export ${doc} function a() {}\n`,
+            `${NEW}\nexport function a() {}\n`,
+            { overwrite: true, moves: [0], replaces: null }
+          ),
+        /types its function/
+      );
+    });
+  }
+});
+
 describe("declared types in the safety check", () => {
   const source = "function a(x: 'b c' | { d: keyof T }) {}\n";
   const output = (type) => `${block("a", [["x", type]])}\n${source}`;
@@ -262,11 +306,11 @@ describe("declared types in the safety check", () => {
 
   test("accepts a type the source declares", () => {
     check("'b c' | { d: keyof T }");
-    check("keyof T");
   });
 
   for (const [title, type, filename] of [
     ["a type the source doesn't have", "Foo"],
+    ["a type declared for something else", "keyof T"],
     ["an altered string", "'bc' | { d: keyof T }"],
     ["joined words", "'b c' | { d: keyofT }"],
     ["unbalanced braces", "{ d: keyof T"],
@@ -274,6 +318,89 @@ describe("declared types in the safety check", () => {
   ]) {
     test(`rejects ${title}`, () => {
       assert.throws(() => check(type, filename), assert.AssertionError);
+    });
+  }
+});
+
+describe("each documented type is checked against its own declaration", () => {
+  const source =
+    "function a(x: { b: 1; c: 2 }, ...y: (A | B)[]): D {}\n";
+  const output = (x, y, returns) =>
+    `${block(
+      "a",
+      [
+        ["x", x],
+        ["y", y],
+      ],
+      returns
+    )}\n${source}`;
+  const check = (...types) =>
+    compareBlocks(source, output(...types), { filename: "a.ts" });
+  const X = "{ b: 1; c: 2 }";
+
+  test("accepts the declared types", () => {
+    check(X, "...(A | B)", "D");
+  });
+
+  for (const [title, ...types] of [
+    ["a type on the wrong line", X, "...(A | B)", X],
+    ["a lost semicolon", "{ b: 1 c: 2 }", "...(A | B)", "D"],
+    ["lost parentheses", X, "...A | B", "D"],
+    ["any where the type could be copied", "any", "...(A | B)", "D"],
+  ]) {
+    test(`rejects ${title}`, () => {
+      assert.throws(() => check(...types), assert.AssertionError);
+    });
+  }
+});
+
+describe("a block sits above the statement holding its function", () => {
+  const B = block("f");
+  const all = { allFunctions: true };
+
+  test("accepts it there", () => {
+    compareBlocks(
+      "export const f = () => {};\n",
+      `${B}\nexport const f = () => {};\n`,
+      all
+    );
+  });
+
+  for (const [title, source, output, options = all] of [
+    [
+      "between const and the name",
+      "const f = () => {};\n",
+      `const ${B}\nf = () => {};\n`,
+    ],
+    [
+      "between static and the method",
+      "class A { static f() {} }\n",
+      `class A { static ${B}\nf() {} }\n`,
+    ],
+    [
+      "between a decorator and the method",
+      "class A { @d f() {} }\n",
+      `class A { @d ${B}\nf() {} }\n`,
+    ],
+    ["above a callback", "f(function f() {});\n", `f(${B}\nfunction f() {});\n`],
+    [
+      "above an arrow without the flag",
+      "const f = () => {};\n",
+      `${B}\nconst f = () => {};\n`,
+      {},
+    ],
+    [
+      "above a nested function without the flag",
+      "function g() {\nfunction f() {}\n}\n",
+      `function g() {\n${B}\nfunction f() {}\n}\n`,
+      {},
+    ],
+  ]) {
+    test(`rejects one ${title}`, () => {
+      assert.throws(
+        () => compareBlocks(source, output, options),
+        assert.AssertionError
+      );
     });
   }
 });

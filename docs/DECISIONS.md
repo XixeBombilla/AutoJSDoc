@@ -2,6 +2,12 @@
 
 Newest first. One entry per decision.
 
+## 2026-12-31 — `-o` keeps `@type`, `@satisfies` and `@overload` blocks
+- Context: replacing them would remove type information JavaScript users rely on
+- Decision: they count as documentation and are never replaced
+- Alternatives: replace them like any other block, as v1 did
+- Decided by: lead (routine, protects user code)
+
 ## 2026-12-31 — Unknown `+` results are documented as `any`
 - Context: real code showed string joins such as `path + ext` documented as `number`
 - Decision: `number` only when each side is a known number or a plain parameter; otherwise `any`, because a wrong type is worse than none

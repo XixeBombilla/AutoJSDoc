@@ -212,3 +212,33 @@ function unwrap<T>(
 `,
   ],
 ];
+
+// The same for `--all-functions`; `replaces` is what -o may replace with it.
+export const flagFixtures = [
+  [
+    "arrows and function expressions",
+    "a.js",
+    "const f = (a) => a;\nexport const g = async function () {\n  return 1;\n};\nexports.h = () => {};\nexport default () => 1;\n",
+  ],
+  [
+    "object members on one line",
+    "a.js",
+    "const o = { a() {}, b: () => 1, get c() { return 1; }, set c(v) {} };\n",
+  ],
+  [
+    "class members",
+    "a.ts",
+    "@dec\nclass A {\n  constructor(@p() private a?: string) {}\n\n  /** Mine. */\n  @d()\n  static async b() {}\n  // @ts-ignore\n  c = (x: number) => x\n  #d() {}\n  get e(): string { return ''; }\n  static { const f = () => 1; }\n}\n",
+    ["/** Mine. */"],
+  ],
+  [
+    "functions nested in documented ones",
+    "a.js",
+    "function a() {\n\tfunction b() {}\n\tconst c = () => {\n\t\treturn { d() {} };\n\t};\n}\n",
+  ],
+  [
+    "templates and directives around members",
+    "a.js",
+    "const s = `\n/** not a comment */\n`;\nx = {\n  a: 1, // eslint-disable-next-line\n  b() {},\n  /* note */\n  c: () => s,\n};\n",
+  ],
+];

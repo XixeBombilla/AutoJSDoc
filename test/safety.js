@@ -4,6 +4,7 @@
 // Later tasks: add fixtures to fixtures.js, or call `assertSafe` directly.
 import assert from "node:assert/strict";
 import { parse } from "@babel/parser";
+import ts from "typescript";
 import transform from "../src/transform.js";
 
 const BREAK = String.raw`(?:\r\n|[\r\n\u2028\u2029])`;
@@ -25,6 +26,15 @@ const NEXT_COMMENT = sticky(String.raw`\s*(${COMMENT})`);
 const DIRECTIVE =
   /^(@ts-ignore|@ts-expect-error|eslint-disable-next-line|prettier-ignore|biome-ignore|\$FlowFixMe|deno-lint-ignore|oxlint-disable-next-line|(istanbul|c8|v8)\s+ignore|[@#]__\w+__)/;
 
+// Tags that give the function below its type, so its block may not be lost.
+const TYPING = /^[\s/*]*@(type|satisfies|overload)(?![\w$/-])/m;
+
+const assertNotTyping = (comment) =>
+  assert.ok(
+    !TYPING.test(comment),
+    `a block that types its function was taken: ${comment}`
+  );
+
 // What may stand between the first and last line of a new block.
 const WORD_NAME = String.raw`[\p{ID_Start}$_][\p{ID_Continue}$\u200C\u200D]*`;
 const DEFAULT = String.raw`(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|-?(?:\d|\.\d)[\w.+-]*|${WORD_NAME}|\{\}|\[\])`;
@@ -40,34 +50,403 @@ const PARAM_LINE = new RegExp(
   "u"
 );
 
-const QUOTED = /(["'`])(?:\\.|(?!\1)[^\\])*\1/g;
-
-/** Type text without comments, leading `|`, or spacing that means nothing. */
-function squash(text) {
-  return text
-    .replace(/;/g, " ")
-    .replace(/\s+/g, " ")
-    .replace(/ (?![\w$])|(?<![\w$]) /g, "")
-    .replace(/,(?=[>)\]}]|$)/g, "")
-    .replace(/(^|[<([{:,=>?])[|&]/g, "$1");
-}
-
-/** The dotted name of every class the source calls `new` on. */
-function constructedNames(source, filename) {
-  const names = new Set();
-  const text = source.replace(/^\uFEFF/, "");
-  const nodes = [read(text, filename).program];
-  for (const node of nodes) {
-    if (node.type === "NewExpression") {
-      const { start, end } = node.callee;
-      const name = text.slice(start, end).replace(/\s+/g, "");
-      if (new RegExp(`^${PATH}$`, "u").test(name)) names.add(name);
-    }
+/** Every node of the tree under `root`, with its parent. */
+function* walk(root) {
+  const stack = [[root, undefined]];
+  while (stack.length > 0) {
+    const [node, parent] = stack.pop();
+    yield [node, parent];
     for (const value of Object.values(node)) {
       for (const child of [value].flat()) {
-        if (typeof child?.type === "string") nodes.push(child);
+        if (typeof child?.type === "string") stack.push([child, node]);
       }
     }
+  }
+}
+
+const bare = (node) =>
+  /^TS(As|Satisfies)Expression$/.test(node?.type)
+    ? bare(node.expression)
+    : node;
+
+const functionIn = (node) => {
+  const value = bare(node);
+  return /^(ArrowFunction|Function)Expression$/.test(value?.type)
+    ? value
+    : undefined;
+};
+
+/** A name that can be written in a comment, from a key or a member. */
+function writable(key, computed) {
+  if (!key || computed) return undefined;
+  if (key.type === "PrivateName") return `#${key.id.name}`;
+  const name = key.type === "Identifier" ? key.name : key.value;
+  return typeof name === "string" &&
+    new RegExp(`^${WORD_NAME}$`, "u").test(name)
+    ? name
+    : undefined;
+}
+
+/** The function `node` holds, as the flag table of PLAN.md has it. */
+function held(node, parent) {
+  switch (node.type) {
+    case "FunctionDeclaration":
+      return { fn: node };
+    case "VariableDeclaration": {
+      const [first, second] = node.declarations;
+      if (parent?.type === "ForStatement" || second) return undefined;
+      if (first.id.type !== "Identifier") return undefined;
+      return { fn: functionIn(first.init), key: first.id };
+    }
+    case "ExpressionStatement": {
+      const { type, operator, left, right } = node.expression;
+      if (type !== "AssignmentExpression" || operator !== "=") return undefined;
+      if (left.type === "Identifier") {
+        return { fn: functionIn(right), key: left };
+      }
+      if (left.type !== "MemberExpression") return undefined;
+      return {
+        fn: functionIn(right),
+        key: left.property,
+        computed: left.computed,
+      };
+    }
+    case "ObjectMethod":
+    case "ClassMethod":
+    case "ClassPrivateMethod":
+      return { fn: node, key: node.key, computed: node.computed };
+    case "ObjectProperty":
+    case "ClassProperty":
+    case "ClassPrivateProperty":
+    case "ClassAccessorProperty":
+      if (node.type === "ObjectProperty" && parent.type !== "ObjectExpression") {
+        return undefined;
+      }
+      return {
+        fn: functionIn(node.value),
+        key: node.key,
+        computed: node.computed,
+      };
+    case "ExportDefaultDeclaration":
+      return { fn: functionIn(node.declaration) };
+    default:
+      return undefined;
+  }
+}
+
+/**
+ * The statements of `code` a block may go above, keyed by where they start, as
+ * `{ fn, name, headEnd }`. Worked out from our own parse.
+ */
+function holdersOf(code, filename, allFunctions) {
+  const holders = new Map();
+  const taken = new Set();
+  const nested = new Set();
+  let program;
+  try {
+    program = read(code, filename).program;
+  } catch (error) {
+    assert.fail(`the code doesn't parse: ${error.message}`);
+  }
+
+  // Parents come before their children.
+  for (const [node, parent] of walk(program)) {
+    if (nested.has(parent) || parent?.type === "FunctionDeclaration") {
+      nested.add(node);
+    }
+    if (taken.has(node)) continue;
+    let inner = node;
+    if (
+      /^Export(Named|Default)Declaration$/.test(node.type) &&
+      /^(Function|Variable)Declaration$/.test(node.declaration?.type)
+    ) {
+      inner = node.declaration;
+      taken.add(inner);
+    }
+    const found = held(inner, parent);
+    if (!found?.fn || !found.fn.body) continue;
+    if (
+      !allFunctions &&
+      (inner.type !== "FunctionDeclaration" || nested.has(node))
+    ) {
+      continue;
+    }
+    const start = Math.min(node.start, node.decorators?.[0]?.start ?? Infinity);
+    holders.set(start, {
+      fn: found.fn,
+      name:
+        found.fn.id?.name ??
+        writable(found.key, found.computed) ??
+        "anonymousFunction",
+      headEnd: found.fn === inner ? found.key?.start ?? inner.start : found.fn.start,
+    });
+  }
+  return holders;
+}
+
+const unwrapType = (node) =>
+  node?.type === "TSParenthesizedType" ||
+  (node?.type === "TSTypeOperator" && node.operator === "readonly")
+    ? unwrapType(node.typeAnnotation)
+    : node;
+
+/** The element type of a rest parameter of type `node`, if it shows one. */
+function elementOf(node) {
+  const list = unwrapType(node);
+  if (list.type === "TSArrayType") return list.elementType;
+  if (
+    list.type === "TSTypeReference" &&
+    ["Array", "ReadonlyArray"].includes(list.typeName.name)
+  ) {
+    return (list.typeArguments ?? list.typeParameters)?.params[0];
+  }
+  return undefined;
+}
+
+/** What the object type `node` says about each member it writes out. */
+function membersIn(node) {
+  const members = new Map();
+  const literal = unwrapType(node);
+  if (literal?.type !== "TSTypeLiteral") return members;
+  for (const member of literal.members) {
+    const name = writable(member.key, member.computed) ?? member.key?.value;
+    if (name === undefined) continue;
+    const key = String(name);
+    const annotation = (member.returnType ?? member.typeAnnotation)
+      ?.typeAnnotation;
+    if (member.type === "TSPropertySignature") {
+      members.set(key, { type: annotation });
+    } else if (member.type === "TSMethodSignature") {
+      if (member.kind === "get") {
+        members.set(key, { type: annotation });
+      } else if (member.kind !== "set") {
+        members.set(key, { type: undefined, method: true });
+      }
+    }
+  }
+  return members;
+}
+
+/**
+ * What the source declares about each `@param` line of `fn`, by name:
+ * `{ type }`, `{ rest }` or, below a declared type that says nothing,
+ * `{ only }` for the one text the line may have.
+ */
+function declaredLines(fn) {
+  const lines = new Map();
+  const visit = (path, pattern, type, silent) => {
+    if (type) lines.set(path, { type });
+    else if (silent) lines.set(path, { only: silent });
+    if (pattern.type !== "ObjectPattern") return;
+    const members = membersIn(type);
+    for (const property of pattern.properties) {
+      if (property.type !== "ObjectProperty" || property.computed) continue;
+      const key = String(property.key.name ?? property.key.value);
+      const value =
+        property.value.type === "AssignmentPattern"
+          ? property.value.left
+          : property.value;
+      const member = members.get(key);
+      const unsaid = member?.method ? "Function" : "any";
+      visit(
+        `${path}.${key}`,
+        value,
+        member?.type,
+        type || silent ? unsaid : undefined
+      );
+    }
+  };
+
+  fn.params
+    .map((param) =>
+      param.type === "TSParameterProperty" ? param.parameter : param
+    )
+    .filter((param) => param.name !== "this")
+    .forEach((param, position) => {
+      const rest = param.type === "RestElement";
+      let binding = rest ? param.argument : param;
+      if (binding.type === "AssignmentPattern") binding = binding.left;
+      const name =
+        binding.type === "Identifier" ? binding.name : `param${position}`;
+      if (!rest) {
+        visit(name, binding, binding.typeAnnotation?.typeAnnotation);
+        return;
+      }
+      const type = param.typeAnnotation?.typeAnnotation;
+      if (type) lines.set(name, { rest: elementOf(type) ?? null });
+    });
+  return lines;
+}
+
+/** A tree of TypeScript's, as text: the same for any layout of the source. */
+function canonical(node, file) {
+  if (
+    (ts.isUnionTypeNode(node) || ts.isIntersectionTypeNode(node)) &&
+    node.types.length === 1
+  ) {
+    return canonical(node.types[0], file);
+  }
+  const children = [];
+  node.forEachChild((child) => void children.push(canonical(child, file)));
+  const kind = `${node.kind} ${node.operator ?? ""} ${node.isTypeOf ?? ""}`;
+  return children.length > 0
+    ? `${kind}(${children.join(",")})`
+    : `${kind}:${node.getText(file)}`;
+}
+
+/** The type written as `text`, parsed as TypeScript. */
+function typeTree(text) {
+  const file = ts.createSourceFile(
+    "type.ts",
+    `type T = ${text}\n;`,
+    ts.ScriptTarget.Latest,
+    true
+  );
+  assert.equal(file.parseDiagnostics.length, 0, `not a type: ${text}`);
+  return { file, node: file.statements[0].type };
+}
+
+/** Fail unless TypeScript's JSDoc parser reads `type` whole, without complaint. */
+function assertReadable(tag, type) {
+  const file = ts.createSourceFile(
+    "doc.js",
+    `/** ${tag} {${type}} a */\nfunction f(a) {}`,
+    ts.ScriptTarget.Latest,
+    true,
+    ts.ScriptKind.JS
+  );
+  const [found] = ts.getJSDocTags(file.statements[0]);
+  assert.ok(
+    file.parseDiagnostics.length === 0 &&
+      (file.jsDocDiagnostics?.length ?? 0) === 0 &&
+      found?.typeExpression?.type.getText(file) === type,
+    `TypeScript can't read the type {${type}}`
+  );
+}
+
+// Types that need parentheses to follow `...`.
+const COMPOUND = /^TS(Conditional|Constructor|Function|Infer|Intersection|TypeOperator|Union)/;
+
+/**
+ * Whether the declared type `node` of `code` can't be copied into a comment: a
+ * string in it spans lines, holds a comment, or would end or break ours.
+ */
+function isUncopiable(node, { code, comments }) {
+  let texts = "";
+  const literals = [...walk(node)]
+    .map(([child]) => child)
+    .filter(({ type }) => /^(String|Template)Literal$/.test(type))
+    .sort((a, b) => a.start - b.start);
+  for (const child of literals) {
+    const text = code.slice(child.start, child.end);
+    const commented = comments.some(
+      ({ start, end }) => start >= child.start && end <= child.end
+    );
+    if (commented || new RegExp(BREAK).test(text)) return true;
+    texts += text;
+  }
+  let depth = 0;
+  for (const [brace] of texts.matchAll(/[{}]/g)) {
+    depth += brace === "{" ? 1 : -1;
+    if (depth < 0) return true;
+  }
+  return depth !== 0 || texts.includes("*/") || /\\[{}]/.test(texts);
+}
+
+/** Fail unless `type` is the declared type `node`, or `any` where it can't be. */
+function assertSameType(type, node, parsed) {
+  if (isUncopiable(node, parsed)) {
+    assert.equal(type, "any", "a type that can't be copied");
+    return;
+  }
+  const written = typeTree(type);
+  const source = typeTree(parsed.code.slice(node.start, node.end));
+  assert.equal(
+    canonical(written.node, written.file),
+    canonical(source.node, source.file),
+    `{${type}} is not the declared type`
+  );
+}
+
+function assertRestType(type, element, parsed) {
+  assert.ok(type.startsWith("..."), `a rest parameter typed {${type}}`);
+  let rest = type.slice(3);
+  if (!element || isUncopiable(element, parsed)) {
+    assert.equal(rest, "any");
+    return;
+  }
+  if (COMPOUND.test(element.type)) {
+    assert.ok(/^\(.*\)$/.test(rest), `parentheses lost in {${type}}`);
+    rest = rest.slice(1, -1);
+  }
+  assertSameType(rest, element, parsed);
+}
+
+/** Fail unless every line of a new block is one the tool may write for `fn`. */
+function assertWellFormed(block, { fn, name }, parsed) {
+  const [open, description, ...rest] = block
+    .split(new RegExp(BREAK))
+    .map((line, index) => (index === 0 ? line : line.replace(/^\s*/, " ")));
+  const shape = `a new block of another shape: ${block}`;
+  assert.equal(open, "/**", shape);
+  assert.equal(rest.pop(), " */", shape);
+  assert.equal(
+    description,
+    ` * ${name} - Automatically generated function description.`,
+    shape
+  );
+
+  if (fn.kind !== "constructor" && fn.kind !== "set") {
+    const result = rest
+      .pop()
+      ?.match(
+        /^ \* @returns \{(?<type>.+)\} - The result of (?<owner>\S+)\.$/
+      )?.groups;
+    assert.equal(result?.owner, name, shape);
+    const declared = fn.returnType?.typeAnnotation;
+    if (declared?.type === "TSTypePredicate") {
+      assert.equal(result.type, declared.asserts ? "void" : "boolean", shape);
+    } else if (declared) {
+      assertSameType(result.type, declared, parsed);
+    } else {
+      assert.ok(isInferred(result.type, parsed), shape);
+    }
+    assertReadable("@returns", result.type);
+  }
+
+  assert.ok(fn.kind !== "get" || rest.length === 0, shape);
+  const lines = declaredLines(fn);
+  for (const line of rest) {
+    const found = line.match(PARAM_LINE)?.groups;
+    const bad = `a line a new block may not have: ${line}`;
+    assert.ok(
+      found &&
+        (found.plain ?? found.optional) === found.name &&
+        found.name !== "undefined" &&
+        found.owner === name,
+      bad
+    );
+    assertReadable("@param", found.type);
+    const expected = lines.get(found.name);
+    if (!expected) assert.match(found.type, PARAM_TYPE, bad);
+    else if (expected.type) assertSameType(found.type, expected.type, parsed);
+    else if (expected.only) assert.equal(found.type, expected.only, bad);
+    else assertRestType(found.type, expected.rest, parsed);
+  }
+}
+
+const constructedIn = new WeakMap();
+
+/** The dotted name of every class `program` calls `new` on. */
+function constructedNames({ code, program }) {
+  if (constructedIn.has(program)) return constructedIn.get(program);
+  const names = new Set();
+  constructedIn.set(program, names);
+  for (const [node] of walk(program)) {
+    if (node.type !== "NewExpression") continue;
+    const { start, end } = node.callee;
+    const name = code.slice(start, end).replace(/\s+/g, "");
+    if (new RegExp(`^${PATH}$`, "u").test(name)) names.add(name);
   }
   return names;
 }
@@ -76,101 +455,15 @@ function constructedNames(source, filename) {
  * Whether `type` is `any`, or a union of known names without repeats, either of
  * them possibly in one `Promise<…>`.
  */
-function isInferred(type, { source, filename }) {
+function isInferred(type, parsed) {
   const inner = type.match(/^Promise<(.+)>$/)?.[1] ?? type;
   if (inner === "any") return true;
   const parts = inner.split(" | ");
   const unknown = parts.filter((part) => !RETURN_TYPES.has(part));
   if (new Set(parts).size !== parts.length) return false;
   if (unknown.length === 0) return true;
-  const constructed = constructedNames(source, filename);
+  const constructed = constructedNames(parsed);
   return unknown.every((part) => constructed.has(part));
-}
-
-/** The text of every type a TS source declares, from a parse of our own. */
-function declaredTypes(source, filename) {
-  const types = new Set();
-  if (!/\.([mc]?ts|tsx)$/i.test(filename ?? "")) return types;
-
-  const text = source.replace(/^\uFEFF/, "");
-  const ast = read(text, filename);
-  // Comments blanked out, so positions stay the same.
-  let code = text;
-  for (const { start, end } of ast.comments) {
-    code = code.slice(0, start) + " ".repeat(end - start) + code.slice(end);
-  }
-
-  const nodes = [ast.program];
-  for (const node of nodes) {
-    if (node.type.startsWith("TS")) {
-      types.add(squash(code.slice(node.start, node.end).trim()));
-    }
-    for (const value of Object.values(node)) {
-      for (const child of [value].flat()) {
-        if (typeof child?.type === "string") nodes.push(child);
-      }
-    }
-  }
-  return types;
-}
-
-/**
- * Whether `type` is a copy of a declared one that can't end or break the
- * comment: braces balance, and strings are exactly as in the source.
- */
-function isDeclared(type, { source, types }) {
-  let depth = 0;
-  for (const [brace] of type.matchAll(/[{}]/g)) {
-    depth += brace === "{" ? 1 : -1;
-    if (depth < 0) return false;
-  }
-  if (depth !== 0 || type.includes("*/") || /\\[{}]/.test(type)) return false;
-  if ((type.match(QUOTED) ?? []).some((quoted) => !source.includes(quoted))) {
-    return false;
-  }
-  const rest = type.startsWith("...") ? type.slice(3) : undefined;
-  if (rest === undefined) return types.has(squash(type));
-  // `Array<A | B>` gives `...(A | B)`.
-  return [rest, rest.replace(/^\((.*)\)$/, "$1")].some((element) =>
-    types.has(squash(element))
-  );
-}
-
-/** Fail unless every line of a new block is one the tool may write. */
-function assertWellFormed(block, declared) {
-  const [open, description, ...rest] = block
-    .split(new RegExp(BREAK))
-    .map((line, index) => (index === 0 ? line : line.replace(/^\s*/, " ")));
-  const close = rest.pop();
-  const returns = rest.pop();
-  const name = description?.match(
-    /^ \* (\S+) - Automatically generated function description\.$/
-  )?.[1];
-  const result = returns?.match(
-    /^ \* @returns \{(?<type>.+)\} - The result of (?<owner>\S+)\.$/
-  )?.groups;
-  const owner =
-    result &&
-    (isInferred(result.type, declared) ||
-      isDeclared(result.type, declared))
-      ? result.owner
-      : undefined;
-
-  assert.ok(
-    open === "/**" && close === " */" && name !== undefined && owner === name,
-    `a new block of another shape: ${block}`
-  );
-  for (const line of rest) {
-    const found = line.match(PARAM_LINE)?.groups;
-    assert.ok(
-      found &&
-        (PARAM_TYPE.test(found.type) || isDeclared(found.type, declared)) &&
-        (found.plain ?? found.optional) === found.name &&
-        found.name !== "undefined" &&
-        found.owner === name,
-      `a line a new block may not have: ${line}`
-    );
-  }
 }
 
 const matchAt = (pattern, text, index) => {
@@ -223,7 +516,13 @@ function followsExport(text, position) {
  * generated. A comment in `moves` is the function's own block, replaced by a new
  * one above `export`. Each region is such comments plus the whitespace around.
  */
-function removalRegions(source, removes, moves) {
+function removalRegions(source, removes, moves, holders) {
+  const inHeader = (index) => {
+    const bom = source.startsWith("\uFEFF") ? 1 : 0;
+    return [...holders()].some(
+      ([start, { headEnd }]) => start + bom < index && index < headEnd + bom
+    );
+  };
   const docs = [...source.matchAll(new RegExp(COMMENT, "g"))].filter((match) =>
     match[0].startsWith("/**")
   );
@@ -238,9 +537,10 @@ function removalRegions(source, removes, moves) {
         `a hand-written comment may not be removed: ${match[0]}`
       );
     } else {
+      assertNotTyping(match[0]);
       assert.ok(
-        followsExport(source, match.index),
-        `only a block after export or async may move: ${match[0]}`
+        followsExport(source, match.index) || inHeader(match.index),
+        `only a block inside a statement's header may move: ${match[0]}`
       );
     }
 
@@ -302,27 +602,12 @@ function commentsFrom(text, position) {
   return { comments, code };
 }
 
-/** Whether the code at `position` starts the function `block` names. */
-function startsItsFunction(text, position, block) {
-  const name = block.match(/(\S+) - Automatically generated/)[1];
-  // Comments may sit inside the export statement and the function's header.
-  const gap = String.raw`(?:\s|${COMMENT})*`;
-  const named =
-    name === "anonymousFunction"
-      ? ""
-      : name.replace(/[$]/g, String.raw`\$&`) + String.raw`(?![\w$])`;
-  const header = sticky(
-    String.raw`(?:export${gap}(?:default${gap})?)?(?:async${gap})?function(?![\w$])${gap}\*?${gap}(?:${named}|(?=[(<]))`
-  );
-  return matchAt(header, text, position) !== undefined;
-}
-
 /** Whether only comments separate `position` from the function `block` names. */
-function assertAboveItsFunction(output, position, block, { inserted }) {
-  const { comments, code } = commentsFrom(output, position);
+function assertAboveItsFunction(output, position, block, holder, { inserted }) {
+  const { comments } = commentsFrom(output, position);
 
   assert.ok(
-    startsItsFunction(output, code, block),
+    holder !== undefined && holder.name === nameIn(block),
     `the block ${block} is not above its function: ` +
       JSON.stringify(output.slice(position, position + 80))
   );
@@ -334,12 +619,20 @@ function assertAboveItsFunction(output, position, block, { inserted }) {
   }
 }
 
+const nameIn = (block) => block.match(/(\S+) - Automatically generated/)[1];
+
 /** Our block takes the file's line ending and the indentation of its line. */
 function assertLaidOut(source, output, start, block) {
-  const before = output.slice(0, start);
-  const breaks = before.match(new RegExp(BREAK, "g"));
-  const eol = breaks?.at(-1) ?? source.match(new RegExp(BREAK))?.[0] ?? "\n";
-  const lineStart = before.split(new RegExp(BREAK)).at(-1).replace("\uFEFF", "");
+  // Back to the line break before the block, not over the whole file.
+  let from = start;
+  while (from > 0 && !"\r\n\u2028\u2029".includes(output[from - 1])) from -= 1;
+  const eol =
+    from === 0
+      ? source.match(new RegExp(BREAK))?.[0] ?? "\n"
+      : output.slice(from - 2, from) === "\r\n"
+        ? "\r\n"
+        : output[from - 1];
+  const lineStart = output.slice(from, start).replace("\uFEFF", "");
   const indent = lineStart.match(new RegExp(SPACES))[0];
 
   const parts = block.split(new RegExp(`(${BREAK})`));
@@ -379,19 +672,21 @@ function afterReplaced(source, output, i, j, { eol, indent }) {
 }
 
 /** A directive right above a function in `source` must still be there. */
-function assertDirectivesAdjacent(source, output) {
+function assertDirectivesAdjacent(source, output, holders) {
   const between = String.raw`(?:\s|\/\/${NOT_BREAK}*|\/\*(?!\*)(?:(?!\*\/)[\s\S])*\*\/)*`;
   const sameLine = String.raw`(?:\/\*(?:(?!\*\/)${NOT_BREAK})*\*\/${SPACES})*`;
-  const rest = sticky(
-    String.raw`${between}${sameLine}(?:export\s+(?:default\s+)?)?(?:async\s+)?function(?![\w$])[^(]*\(`
-  );
+  const rest = sticky(between + sameLine);
+  const bom = source.startsWith("\uFEFF") ? 1 : 0;
   const count = (text, part) => text.split(part).length - 1;
 
   for (const match of source.matchAll(new RegExp(COMMENT, "g"))) {
     if (!isDirective(match[0])) continue;
-    const tail = matchAt(rest, source, match.index + match[0].length);
-    if (tail === undefined) continue;
-    const together = match[0] + tail;
+    const end = match.index + match[0].length;
+    const code = end + matchAt(rest, source, end).length;
+    if (!holders().has(code - bom)) continue;
+    // The statement's first word is enough to say what follows.
+    const word = matchAt(/[\p{ID_Continue}$]+|[\s\S]/uy, source, code);
+    const together = source.slice(match.index, code) + word;
     assert.ok(
       count(output, together) >= count(source, together),
       `a directive was separated from its function: ${together}`
@@ -410,12 +705,34 @@ function assertDirectivesAdjacent(source, output) {
 export function compareBlocks(
   source,
   output,
-  { filename, overwrite = false, replaces = [], removes = [], moves = [] } = {}
+  {
+    filename = "a.js",
+    overwrite = false,
+    allFunctions = false,
+    replaces = [],
+    removes = [],
+    moves = [],
+  } = {}
 ) {
-  const types = declaredTypes(source, filename);
-  const declared = { source, filename: filename ?? "a.js", types };
   if (!overwrite) removes = moves = [];
-  const regions = removalRegions(source, removes, moves);
+  // Parsed only when needed, and once.
+  let sourceHolders;
+  let written;
+  const holdersIn = () =>
+    (sourceHolders ??= holdersOf(source, filename, true));
+  const bom = output.startsWith("\uFEFF") ? 1 : 0;
+  /** The holder that starts at `position` of the output, and what it is in. */
+  const parsedOutput = () => {
+    if (!written) {
+      const code = output.slice(bom);
+      const holders = holdersOf(code, filename, allFunctions);
+      const { program, comments } = read(code, filename);
+      written = { code, holders, program, comments };
+    }
+    return written;
+  };
+  const holderAt = (position) => parsedOutput().holders.get(position - bom);
+  const regions = removalRegions(source, removes, moves, holdersIn);
   let region = 0;
   // The source without what was taken out, spaced as the output has it.
   let remaining = "";
@@ -446,7 +763,7 @@ export function compareBlocks(
       const isReplaced =
         overwrite &&
         !comments.some((c) => c.startsWith("/**")) &&
-        startsItsFunction(output, code, block);
+        holderAt(code)?.name === nameIn(block);
       const style = isReplaced && assertLaidOut(source, output, j, block);
       i += block.length;
       j += block.length;
@@ -463,13 +780,15 @@ export function compareBlocks(
         !(gap && output.startsWith(old, after + gap.length));
       const style = assertLaidOut(source, output, j, block);
       const { eol, indent } = style;
-      assertWellFormed(block, declared);
       assert.ok(!followsExport(output, j), "a block written after export");
-      assertAboveItsFunction(output, after, block, {
+      const holder = holderAt(commentsFrom(output, after).code);
+      assertAboveItsFunction(output, after, block, holder, {
         inserted: !isReplacement,
       });
+      assertWellFormed(block, holder, parsedOutput());
 
       if (isReplacement) {
+        assertNotTyping(old);
         replaced.push(old);
         ({ i, j } = afterReplaced(source, output, i + old.length, after, style));
       } else {
@@ -504,7 +823,13 @@ export function compareBlocks(
   if (replaces !== null) {
     assert.deepEqual(replaced, overwrite ? replaces : [], "replaced comments");
   }
-  assertDirectivesAdjacent(remaining + source.slice(copied), output);
+  const kept = remaining + source.slice(copied);
+  let keptHolders;
+  assertDirectivesAdjacent(
+    kept,
+    output,
+    () => (keptHolders ??= holdersOf(kept, filename, true))
+  );
   return { inserted, replaced };
 }
 
@@ -536,6 +861,7 @@ function read(code, filename) {
           attachComment: false,
         });
         if (!best || ast.errors.length < best.errors.length) best = ast;
+        if (best.errors.length === 0) return best;
       } catch (error) {
         failure ??= error;
       }
@@ -564,12 +890,19 @@ function shape(code, filename) {
  */
 export function assertSafe(
   source,
-  { filename, overwrite = false, replaces = [], removes = [], moves = [] }
-) {
-  const result = transform(source, { filename, overwrite });
-  const found = compareBlocks(source, result.code, {
+  {
     filename,
-    overwrite,
+    overwrite = false,
+    allFunctions = false,
+    replaces = [],
+    removes = [],
+    moves = [],
+  }
+) {
+  const options = { filename, overwrite, allFunctions };
+  const result = transform(source, options);
+  const found = compareBlocks(source, result.code, {
+    ...options,
     replaces,
     removes,
     moves,
@@ -591,7 +924,7 @@ export function assertSafe(
     assert.ok(after.json === before.json, "the code's structure changed");
   }
 
-  const again = transform(result.code, { filename, overwrite });
+  const again = transform(result.code, options);
   assert.equal(again.code, result.code, "a second run changed the output");
 
   return { ...result, replacedComments: found.replaced };

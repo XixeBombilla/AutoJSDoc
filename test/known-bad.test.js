@@ -21,14 +21,22 @@ const EMPTY = "function a() {}\n";
 const EMPTY_BLOCK = block("a");
 
 describe("reach", () => {
-  test("KNOWN-BAD A9: arrows and methods are skipped silently", () => {
-    const source = "const f = () => 1;\nconst o = { m() {} };\nclass A { m() {} }\n";
+  const SOURCE =
+    "const f = () => 1;\nconst o = { m() {} };\nclass A { m() {} }\n";
 
-    const result = runCli(source);
+  test("A9: arrows and methods are left alone by default", () => {
+    const result = runCli(SOURCE);
 
     assert.equal(result.status, 0);
     assert.deepEqual(documentedNames(result.output), []);
     assert.match(result.stdout, /JSDoc comments added/);
+  });
+
+  test("A9: --all-functions documents them", () => {
+    const result = runCli(SOURCE, { args: ["--all-functions"] });
+
+    assert.equal(result.status, 0);
+    assert.deepEqual(documentedNames(result.output), ["f", "m", "m"]);
   });
 });
 

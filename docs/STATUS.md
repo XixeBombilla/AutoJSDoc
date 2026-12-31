@@ -2,10 +2,10 @@
 project: autojsdoc
 track: onboard
 phase: build
-current_task: T10
+current_task: T9b
 needs_human: null
 blockers: []
-updated: 2026-12-31T08:36:18Z
+updated: 2026-12-31T09:02:39Z
 ---
 
 <!-- phase: idea | validation | brand | prd | plan | build | review | release | live | paused | dropped -->
@@ -19,6 +19,7 @@ T1–T6 approved. Building T7–T12, then the second review stop.
 - Still to answer at that stop: overloads (docs/qa/B1.md step 4); push a branch so CI runs
 
 ## Recent
+- 2026-12-31 — T10: --all-functions documents arrows, methods and nested functions; default runs unchanged; -o keeps @type blocks; 891 tests
 - 2026-12-31 — T9: return types read from every return, with Promise, unions and any when unsure; 689 tests
 - 2026-12-31 — T8: declared TypeScript types copied into @param and @returns; 560 tests. Accepted limits: no @template lines, overload docs stay on the signature
 - 2026-12-31 — T7: default, destructured and rest parameters documented properly; name guesses need a word boundary; 492 tests

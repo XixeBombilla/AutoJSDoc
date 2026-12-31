@@ -13,8 +13,15 @@ import generateJSDoc from "./generateJSDoc.js";
 import { isGenerated } from "./leftovers.js";
 import parse, { assertStillParses } from "./parse.js";
 
+// A block with one of these at the start of a line types the code below it, so
+// it is never replaced.
+const TYPE_TAG = /^[\s*]*@(type|satisfies|overload)(?![\w$/-])/m;
+
+const typesCode = ({ value }) => TYPE_TAG.test(value);
+
 /**
- * Add JSDoc comments to the function declarations in `source`. No file access
+ * Add JSDoc comments to the functions in `source`: its function declarations,
+ * or with `allFunctions` also arrows, methods and nested ones. No file access
  * and no logging; a syntax error is thrown to the caller.
  *
  * Comments are inserted into the source text, so everything else stays byte for
@@ -22,7 +29,10 @@ import parse, { assertStillParses } from "./parse.js";
  * `replaced` counts functions whose block was overwritten with `overwrite`,
  * which also takes out the blocks 1.x left behind.
  */
-function transform(source, { filename, overwrite = false }) {
+function transform(
+  source,
+  { filename, overwrite = false, allFunctions = false }
+) {
   // Positions, and a shebang after it, don't allow for a byte order mark.
   const bom = source.startsWith("\uFEFF") ? "\uFEFF" : "";
   const text = source.slice(bom.length);
@@ -32,63 +42,89 @@ function transform(source, { filename, overwrite = false }) {
   let added = 0;
   let replaced = 0;
 
-  for (const found of findFunctions(ast.program)) {
-    const change = documentFunction(file, found, overwrite);
-    edits.push(...change.edits.sort((a, b) => a.start - b.start));
+  const functions = findFunctions(file, ast.program, { allFunctions });
+  const statements = new Set(functions.map(({ statement }) => statement.start));
+  for (const found of functions) {
+    const change = documentFunction(file, found, { overwrite, statements });
+    edits.push(...change.edits);
     added += change.added;
     replaced += change.replaced;
   }
 
   if (edits.length === 0) return { code: source, added, replaced };
 
-  const code = applyEdits(text, edits);
+  // The edits of a function nested in another's signature come in between.
+  const code = applyEdits(
+    text,
+    edits.sort((a, b) => a.start - b.start)
+  );
   assertStillParses(ast, code, filename);
   return { code: bom + code, added, replaced };
 }
 
-/** Where the `function` keyword is: after `async` and comments, if any. */
-function keywordStart(file, node) {
+/**
+ * The comments between the start of the statement and the function's signature
+ * that read as its documentation: after `export`, `const f =` or a decorator.
+ */
+function innerDocs(file, { statement, signatureStart, outside, computed }) {
+  return docsWithin(file, statement.start, signatureStart).filter(
+    ({ start, end }) =>
+      !outside.some((node) => node.start <= start && end <= node.end) &&
+      !(computed && /\[\s*$/.test(file.source.slice(statement.start, start)))
+  );
+}
+
+/** Whether only whitespace and comments lead from `comment` to a statement. */
+function isAbove(file, comment, statements) {
+  let { end } = comment;
   const { source } = file;
-  if (!node.async) return node.start;
-  const after = node.start + "async".length;
-  let position = after;
-  for (const comment of commentsWithin(file, after, node.body.start)) {
-    if (source.slice(position, comment.start).trim() !== "") break;
-    position = comment.end;
+  for (const next of commentsWithin(file, end, source.length)) {
+    if (source.slice(end, next.start).trim() !== "") break;
+    end = next.end;
   }
-  return source.indexOf("function", position);
+  return statements.has(end + source.slice(end).search(/\S/));
 }
 
 /**
- * The edits for one function. Its docs are the block above it (above `export`,
- * if exported), else the nearest one before the `function` keyword (after
- * `export` or `async`), which `overwrite` moves up. Other hand-written comments
- * stay where they are.
+ * The edits for one function. Its docs are the block above its statement, else
+ * the nearest one before the signature, which `overwrite` moves up. Other
+ * hand-written comments stay where they are.
  */
-function documentFunction(file, found, overwrite) {
-  const { node, statement } = found;
+function documentFunction(file, found, { overwrite, statements }) {
+  const { node, statement, name, signatureStart } = found;
   const { doc, locked, insertAt } = inspectFunction(file, found);
-  const keyword = keywordStart(file, node);
-  const inner = docsWithin(file, statement.start, keyword);
+  const inner = innerDocs(file, found);
   const unchanged = { edits: [], added: 0, replaced: 0 };
   if (!overwrite && (doc || inner.length > 0)) return unchanged;
 
-  const block = `/*${generateJSDoc(file, node)}*/`;
+  // Moving such a block up would replace it too.
+  if (!doc && inner.some(typesCode)) return unchanged;
+
+  // 1.x only documented function declarations.
+  const declaration = node.type === "FunctionDeclaration";
+
+  const block = `/*${generateJSDoc(file, found)}*/`;
   if (!overwrite) {
     const edits = [insertion(file, insertAt, block)];
     return { ...unchanged, edits, added: 1 };
   }
 
-  const name = node.id?.name ?? "anonymousFunction";
-  const signature = commentsWithin(file, keyword, node.body.start);
+  const signature = declaration
+    ? commentsWithin(file, signatureStart, node.body.start)
+    : [];
   const moved = doc ? undefined : inner.at(-1);
   // Filtering both lists keeps them in source order, as `removals` needs.
   const taken = [...inner, ...signature].filter(
-    (comment) => comment === moved || isGenerated(comment, name)
+    (comment) =>
+      comment === moved ||
+      // One above a function in a default value is that function's.
+      (declaration &&
+        isGenerated(comment, name) &&
+        !isAbove(file, comment, statements))
   );
   const edits = removals(file, taken);
 
-  if (doc && locked) return { ...unchanged, edits };
+  if (doc && (locked || typesCode(doc))) return { ...unchanged, edits };
   edits.push(
     doc
       ? replacement(file, doc, block, statement.start)

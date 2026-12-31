@@ -61,9 +61,9 @@ function punctuation(source, nodes) {
   return { added, dropped };
 }
 
-/** What goes where a line break or a comment was, between `before` and `after`. */
+/** What goes where a line break or a comment was, between two pieces. */
 function joint(before, after) {
-  return before === "" || /[<([]$/.test(before) || /^[>)\]]/.test(after)
+  return before === undefined || /[<([]$/.test(before) || /^[>)\]]/.test(after)
     ? ""
     : " ";
 }
@@ -87,21 +87,27 @@ function oneLine(file, node) {
   }
   const { added, dropped } = punctuation(source, nodes);
 
-  let text = "";
+  // Pieces, joined at the end: looking back into one long string is quadratic.
+  const text = [];
   // Whitespace and comments not yet written: kept as is unless they span lines.
   let gap = "";
   let rewrite = false;
   const write = (piece) => {
     if (rewrite) {
       // A comma before a closing bracket only made sense on a line of its own.
-      if (/^[>)\]}]/.test(piece) && LINE_BREAK.test(gap)) {
-        text = text.replace(/,$/, "");
+      if (
+        /^[>)\]}]/.test(piece) &&
+        LINE_BREAK.test(gap) &&
+        text.at(-1) === ","
+      ) {
+        text.pop();
       }
-      text += joint(text, piece);
-    } else {
-      text += gap;
+      const space = joint(text.at(-1), piece);
+      if (space) text.push(space);
+    } else if (gap) {
+      text.push(gap);
     }
-    text += piece;
+    text.push(piece);
     gap = "";
     rewrite = false;
   };
@@ -131,7 +137,7 @@ function oneLine(file, node) {
     }
   }
 
-  return text;
+  return text.join("");
 }
 
 /** Whether a JSDoc reader, which counts braces, finds the end of `text`. */
@@ -188,7 +194,8 @@ export function returnText(file, node) {
 
 /**
  * The members written out in the object type `node`, by key: `{ type }` for a
- * property with a type, or `{ isMethod }`. A named type has none to show.
+ * property or getter with a type, or `{ isMethod }`. A named type has none to
+ * show.
  */
 export function membersOf(node, nameOf) {
   const literal = node && unwrap(node);
@@ -196,16 +203,21 @@ export function membersOf(node, nameOf) {
 
   return new Map(
     literal.members.flatMap((member) => {
-      const isMethod =
-        member.type === "TSMethodSignature" &&
-        (member.kind ?? "method") === "method";
-      if (member.type !== "TSPropertySignature" && !isMethod) return [];
+      const kind =
+        member.type === "TSMethodSignature"
+          ? member.kind ?? "method"
+          : undefined;
+      // A setter says nothing about what is read.
+      if (member.type !== "TSPropertySignature" && !kind) return [];
+      if (kind === "set") return [];
+      const isMethod = kind === "method";
       const key = nameOf(member);
       if (key === undefined) return [];
-      // A method's `typeAnnotation` is what it returns.
-      const type = isMethod
-        ? undefined
-        : member.typeAnnotation?.typeAnnotation;
+      // A method's `typeAnnotation` is what it returns, which is what reading a
+      // getter gives.
+      const annotation = member.returnType ?? member.typeAnnotation;
+      let type = isMethod ? undefined : annotation?.typeAnnotation;
+      if (type?.type === "TSTypePredicate") type = undefined;
       return [[key, { type, isMethod, optional: member.optional }]];
     })
   );

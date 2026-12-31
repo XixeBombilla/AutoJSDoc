@@ -14,6 +14,10 @@ program
   )
   .option("-o, --overwrite", "Overwrite existing comments")
   .option("--dry-run", "Show output without modifying files")
+  .option(
+    "--all-functions",
+    "Also document arrows, function expressions, methods and nested functions"
+  )
   .action((file, options) => {
     const filePath = path.resolve(file);
     if (!fs.existsSync(filePath)) {
@@ -41,6 +45,7 @@ program
     const { code } = transform(sourceCode, {
       filename: filePath,
       overwrite: options.overwrite,
+      allFunctions: options.allFunctions,
     });
 
     if (options.dryRun) {

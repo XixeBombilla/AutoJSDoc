@@ -16,8 +16,8 @@ Each task is small enough for one builder session.
 | T7 | Parameter shapes and stricter name guesses | T6 | — | builder | done |
 | T8 | Use declared TypeScript types | T7 | — | builder | done |
 | T9 | Return type inference | T8 | — | builder | done |
-| T10 | `--all-functions` flag | T9 | — | builder | in_progress |
-| T9b | Fix the T7 and T9 review findings | T10 | — | builder | todo |
+| T10 | `--all-functions` flag | T9 | — | builder | done |
+| T9b | Fix the T7 and T9 review findings | T10 | — | builder | in_progress |
 | T11 | CLI output, errors, version and package metadata | T9b | — | builder | todo |
 | T12 | Several files and safe writes | T11 | — | builder | todo |
 | T13 | @babel/parser 8 and the new Node minimum | T12 | — | builder | todo |
@@ -115,6 +115,8 @@ variable, property or member. Computed keys and unnamed functions use `anonymous
   "This file/code/source code/software is").
   Merely mentioning a license isn't enough: `/** Validates a license key. */` above a function is its documentation.
 - With several candidates, the nearest one is the function's block.
+- A block with `@type`, `@satisfies` or `@overload` at the start of a line counts as documentation, but `-o` never replaces it:
+  JavaScript users rely on it for type checking.
 - A comment that starts and ends on the line where the previous statement ends belongs to that statement. One that runs
   onto later lines is the function's (accepted: v1 and we write blocks there ourselves).
 - A new block goes directly above the function, but above any adjacent directive comments (`@ts-ignore`,
@@ -411,6 +413,7 @@ returns). CONTRIBUTING: setup, scripts, how to add a fixture. CHANGELOG 2.0.0 up
 - Node 22.18+ or 24.11+ is required.
 - 1.x could delete comments above functions, and replaced JSDoc in JS files without `-o`. Check past diffs.
 - Status messages moved to stderr. Block format and guessed types changed; `-o` refreshes old blocks.
+- `-o` keeps blocks with `@type`, `@satisfies` or `@overload`.
 - `import "autojsdoc"` no longer runs the CLI.
 - New: `--all-functions`, `--check`, several files per run, and a GitHub Action for pull requests (README has the workflow to copy).
 Done when: every README command was run and its shown output matches; "all functions" is no longer claimed for default

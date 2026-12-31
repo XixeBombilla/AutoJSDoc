@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { block, document } from "./helpers.js";
+import transform from "../src/transform.js";
 import { assertSafe } from "./safety.js";
 
 /** Document the TS `source` in both modes; return the output. */
@@ -227,6 +228,67 @@ test("a generic overload is documented from its implementation", () => {
     documented(head + rest),
     `${head}${block("f", [["a", "T | T[]"]], "T")}\n${rest}`
   );
+});
+
+describe("declared types the T8 review found untested", () => {
+  prints([
+    ["a type query", "typeof import('./a.js')"],
+    ["an indexed access", "User['name']"],
+    ["a key operator", "keyof typeof map"],
+    ["a unique symbol", "unique symbol"],
+    ["a constructor type", "new (x: string) => T"],
+    ["an abstract constructor type", "abstract new () => T"],
+    ["an intersection", "A & { b: 1 }"],
+    ["an array of a union", "(A | B)[]"],
+    ["a readonly array", "readonly string[]"],
+    ["a named tuple", "[a: string, b?: number]"],
+    ["literal types", "-1 | 1n | true | null"],
+    ["a qualified generic", "a.b.C<D<E>>"],
+    ["a generic function type", "<T>(a: T) => T"],
+    ["mapped modifiers", "{ -readonly [K in keyof T]-?: T[K] }"],
+    ["a mapped key remap", "{ [K in keyof T as `get${K & string}`]: T[K] }"],
+    ["an index signature", "{ [key: string]: T }"],
+    ["call and construct signatures", "{ (a: T): void; new (): T }"],
+    ["a multi-line intersection", "\n  & A\n  & B\n", "A & B"],
+    ["multi-line parameters", "(\n  a: A,\n  b: B,\n) => void", "(a: A, b: B) => void"],
+    ["a multi-line tuple", "[\n  A,\n  B,\n]", "[A, B]"],
+    ["a line comment between members", "{\n  a: A // why\n  b: B\n}", "{ a: A; b: B }"],
+  ]);
+
+  for (const [declared, printed] of [
+    ["Array<A & B>", "...(A & B)"],
+    ["Array<keyof T>", "...(keyof T)"],
+    ["Array<T extends U ? A : B>", "...(T extends U ? A : B)"],
+    ["Array<new () => T>", "...(new () => T)"],
+  ]) {
+    test(`a rest of ${declared} is ${printed}`, () => {
+      documents(`function f(...a: ${declared}) {}\n`, [["a", printed]]);
+    });
+  }
+
+  test("a destructured member declared as a getter has its return type", () => {
+    documents("function f({ a, b }: { get a(): Date; set b(v) }) {}\n", [
+      ["param0", "{ get a(): Date; set b(v) }"],
+      ["param0.a", "Date"],
+      ["param0.b", "any"],
+    ]);
+  });
+
+  test("a getter and setter pair gives the getter's type", () => {
+    documents("function f({ a }: { get a(): A; set a(v: B) }) {}\n", [
+      ["param0", "{ get a(): A; set a(v: B) }"],
+      ["param0.a", "A"],
+    ]);
+  });
+});
+
+test("a very long multi-line type is copied quickly", () => {
+  const members = Array.from({ length: 20000 }, (_, i) => `  m${i}: A,`);
+  const source = `function f(a: {\n${members.join("\n")}\n}) {}\n`;
+  const started = performance.now();
+  transform(source, { filename: "a.ts" });
+
+  assert.ok(performance.now() - started < 3000);
 });
 
 test("CRLF types go on one line", () => {
