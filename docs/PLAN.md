@@ -13,7 +13,7 @@ Each task is small enough for one builder session.
 | T4 | One parser, insert text instead of reprinting, keep other comments | T3 | — | builder | done |
 | T5 | Exported functions and blocks v1 left behind | T4 | — | builder | done |
 | T6 | Clean block formatting, new golden output | T5 | — | builder | done |
-| T7 | Parameter shapes and stricter name guesses | T6 | — | builder | todo |
+| T7 | Parameter shapes and stricter name guesses | T6 | — | builder | in_progress |
 | T8 | Use declared TypeScript types | T7 | — | builder | todo |
 | T9 | Return type inference | T8 | — | builder | todo |
 | T10 | `--all-functions` flag | T9 | — | builder | todo |
