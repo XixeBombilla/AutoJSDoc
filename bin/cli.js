@@ -3,9 +3,7 @@
 import fs from "fs";
 import path from "path";
 import { program } from "commander";
-import recast from "recast";
-import babelParser from "@babel/parser";
-import generateJSDoc from "../src/generateJSDoc.js";
+import transform from "../src/transform.js";
 
 console.log("🚀 AutoJSDoc CLI is running...");
 program
@@ -25,47 +23,17 @@ program
 
     const sourceCode = fs.readFileSync(filePath, "utf8");
 
-    // Determine if the file is TypeScript or JavaScript
-    const isTypeScript = filePath.endsWith(".ts");
-
-    // Parse the file using Babel's parser for TypeScript if needed
-    const ast = isTypeScript
-      ? recast.parse(sourceCode, {
-          parser: {
-            parse: (code) =>
-              babelParser.parse(code, {
-                sourceType: "module",
-                plugins: ["typescript"],
-              }),
-          },
-        })
-      : recast.parse(sourceCode);
-
-    recast.types.visit(ast, {
-      visitFunctionDeclaration(path) {
-        const func = path.node;
-        if (!hasJSDoc(func) || options.overwrite) {
-          const jsDoc = generateJSDoc(func);
-          func.comments = [recast.types.builders.commentBlock(jsDoc)];
-        }
-        return false;
-      },
+    const { code } = transform(sourceCode, {
+      filename: filePath,
+      overwrite: options.overwrite,
     });
 
-    const output = recast.print(ast).code;
     if (options.dryRun) {
-      console.log(output);
+      console.log(code);
     } else {
-      fs.writeFileSync(filePath, output, "utf8");
+      fs.writeFileSync(filePath, code, "utf8");
       console.log(`✅ JSDoc comments added to ${filePath}`);
     }
   });
-
-function hasJSDoc(node) {
-  return (
-    node.comments &&
-    node.comments.some((comment) => comment.type === "CommentBlock")
-  );
-}
 
 program.parse();

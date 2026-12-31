@@ -9,8 +9,8 @@ Each task is small enough for one builder session.
 |---|---|---|---|---|---|
 | T1 | Characterise v1 with tests that spawn the CLI | — | — | builder | done |
 | T2 | Untrack node_modules, fill .gitignore, add CI | T1 | — | builder | done |
-| T3 | Extract a pure `transform(source, options)` | T2 | — | builder | in_progress |
-| T4 | One parser, insert text instead of reprinting, keep other comments | T3 | — | builder | todo |
+| T3 | Extract a pure `transform(source, options)` | T2 | — | builder | done |
+| T4 | One parser, insert text instead of reprinting, keep other comments | T3 | — | builder | in_progress |
 | T5 | Exported functions and blocks v1 left behind | T4 | — | builder | todo |
 | T6 | Clean block formatting, new golden output | T5 | — | builder | todo |
 | T7 | Parameter shapes and stricter name guesses | T6 | — | builder | todo |

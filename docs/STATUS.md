@@ -2,10 +2,10 @@
 project: autojsdoc
 track: onboard
 phase: build
-current_task: T3
+current_task: T4
 needs_human: null
 blockers: []
-updated: 2026-12-31T06:52:12Z
+updated: 2026-12-31T06:53:17Z
 ---
 
 <!-- phase: idea | validation | brand | prd | plan | build | review | release | live | paused | dropped -->
@@ -18,6 +18,7 @@ Plan approved. Building T1–T6, then a review stop.
 - Finish T1–T6 in order, then feature review and human review
 
 ## Recent
+- 2026-12-30 — T3: logic extracted into src/transform.js with no behaviour change; 125 tests pass
 - 2026-12-30 — T2: node_modules untracked (604 files, still on disk), .gitignore and CI added; CI first runs after a push
 - 2026-12-30 — T1: 119 tests pin v1 through the real CLI, with known bugs marked KNOWN-BAD
 - 2026-12-30 — Plan approved
