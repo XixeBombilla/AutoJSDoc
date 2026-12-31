@@ -120,12 +120,54 @@ function exported({ type, declaration }) {
 }
 
 /**
+ * What `item` of a list is to TypeScript's overloads, if anything: a signature
+ * or an implementation. Both have the same `id` when they go together.
+ */
+function overloadPart(file, item) {
+  const node =
+    item.type === "ExportNamedDeclaration" ||
+    item.type === "ExportDefaultDeclaration"
+      ? item.declaration
+      : item;
+  const type = node?.type;
+
+  // `declare` and `abstract` ones have no implementation.
+  if (type === "TSDeclareFunction" || type === "FunctionDeclaration") {
+    return node.declare
+      ? undefined
+      : { node, id: `function ${node.id?.name}`, signature: !node.body };
+  }
+  if (type === "TSDeclareMethod" || METHODS.has(type)) {
+    const { key, kind, computed } = node;
+    const name = file.source.slice(key.start, key.end);
+    return node.abstract
+      ? undefined
+      : {
+          node,
+          id: `${node.static} ${kind} ${computed} ${name}`,
+          signature: type === "TSDeclareMethod",
+        };
+  }
+  return undefined;
+}
+
+/** Where the docs of a signature may be, as for a function that is found. */
+const signatureOf = ({ node }, statement, previousEnd) => ({
+  statement,
+  previousEnd,
+  signatureStart: node.key?.start ?? node.start,
+  outside: node.decorators ?? [],
+  computed: node.computed,
+});
+
+/**
  * The functions to document, in source order, as
  * `{ node, statement, previousEnd, name, signatureStart, outside }`.
  * `statement` is what the docs go above: the `export` statement, declaration or
  * member holding the function, else the function itself. `previousEnd` is where
  * the preceding statement of the same list ends; for the first one, where the
- * `{` or `case x:` that opens the list is.
+ * `{` or `case x:` that opens the list is. `overloads` lists the signatures
+ * right before an implementation, each with the same parts to find its docs.
  *
  * Only function declarations are listed, and none nested in another one, unless
  * `allFunctions` is set.
@@ -136,7 +178,7 @@ function findFunctions(file, program, { allFunctions = false } = {}) {
   const stack = [{ node: program }];
 
   while (stack.length > 0) {
-    const { node, parent, previousEnd } = stack.pop();
+    const { node, parent, previousEnd, overloads } = stack.pop();
     const declaration = exported(node);
     const inner = declaration ?? node;
     let below = inner;
@@ -147,12 +189,18 @@ function findFunctions(file, program, { allFunctions = false } = {}) {
       match?.node.body &&
       (allFunctions || inner.type === "FunctionDeclaration")
     ) {
-      found.push({ outside: [], ...match, statement: node, previousEnd });
+      found.push({
+        outside: [],
+        ...match,
+        statement: node,
+        previousEnd,
+        overloads,
+      });
       if (!allFunctions) continue;
     } else {
       below = node;
     }
-    for (const child of children(below)) {
+    for (const child of children(file, below)) {
       stack.push({ ...child, parent: below });
     }
   }
@@ -169,15 +217,30 @@ function findFunctions(file, program, { allFunctions = false } = {}) {
     }));
 }
 
-function children(node) {
+function children(file, node) {
   const result = [];
 
   for (const [key, value] of Object.entries(node)) {
     if (Array.isArray(value)) {
       // Directives ("use strict") are kept apart from the statements after them.
       let previousEnd = openerEnd(node, key);
+      // The signatures just passed, all of one function.
+      let overloads = [];
+      let id;
       for (const item of value) {
-        if (isNode(item)) result.push({ node: item, previousEnd });
+        if (isNode(item)) {
+          const part = overloadPart(file, item);
+          if (part?.id !== id) overloads = [];
+          id = part?.id;
+          const entry = { node: item, previousEnd };
+          if (part?.signature) {
+            overloads.push(signatureOf(part, item, previousEnd));
+          } else {
+            if (part) entry.overloads = overloads;
+            overloads = [];
+          }
+          result.push(entry);
+        }
         previousEnd = item?.end;
       }
     } else if (isNode(value)) {

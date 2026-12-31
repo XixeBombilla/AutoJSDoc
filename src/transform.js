@@ -96,10 +96,16 @@ function isAbove(file, comment, statements) {
   return statements.has(end + source.slice(end).search(/\S/));
 }
 
+/** Whether a function, or a signature of one, has docs. */
+const isDocumented = (file, found) =>
+  Boolean(inspectFunction(file, found).doc) ||
+  innerDocs(file, found).length > 0;
+
 /**
  * The edits for one function. Its docs are the block above its statement, else
  * the nearest one before the signature, which `overwrite` moves up. Other
- * hand-written comments stay where they are.
+ * hand-written comments stay where they are. Documented overloads are docs
+ * enough: the implementation then gets no new block.
  */
 function documentFunction(file, found, { overwrite, statements }) {
   const { node, statement, name, signatureStart } = found;
@@ -110,6 +116,11 @@ function documentFunction(file, found, { overwrite, statements }) {
 
   // Moving such a block up would replace it too.
   if (!doc && inner.some(typesCode)) return unchanged;
+
+  const overloaded = found.overloads?.some((signature) =>
+    isDocumented(file, signature)
+  );
+  if (!overwrite && overloaded) return unchanged;
 
   // 1.x only documented function declarations.
   const declaration = node.type === "FunctionDeclaration";
@@ -137,6 +148,8 @@ function documentFunction(file, found, { overwrite, statements }) {
         isGenerated(comment, name) &&
         !isAbove(file, comment, statements))
   );
+  // What 1.x left is replaced as usual, not just taken out.
+  if (!doc && overloaded && taken.length === 0) return unchanged;
   const edits = removals(file, taken);
   const removed = taken.length - (moved ? 1 : 0);
 

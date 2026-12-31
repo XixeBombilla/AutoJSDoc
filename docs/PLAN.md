@@ -21,8 +21,8 @@ Each task is small enough for one builder session.
 | T11 | CLI output, errors, version and package metadata | T9b | — | builder | done |
 | T10b | Fix the T10 review findings | T11 | — | builder | done |
 | T12 | Several files and safe writes | T10b | — | builder | done |
-| T12b | No placeholder on documented overloads | T12 | — | builder | in_progress |
-| T13 | @babel/parser 8 and the new Node minimum | T12 | — | builder | todo |
+| T12b | No placeholder on documented overloads | T12 | — | builder | done |
+| T13 | @babel/parser 8 and the new Node minimum | T12 | — | builder | in_progress |
 | T14 | commander 15, drop `typescript` from runtime | T13 | — | builder | todo |
 | T15 | Migrate to strict TypeScript, built with `tsc` | T14 | — | builder | todo |
 | T16 | ESLint and the full CI pipeline | T15 | — | builder | todo |

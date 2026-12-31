@@ -86,17 +86,12 @@ describe("a new block goes above the export", () => {
     );
   });
 
-  test("below TypeScript overload signatures, whose docs stay", () => {
+  test("not below documented TypeScript overload signatures", () => {
     const overloads = `${HAND}\nexport function a(x: string): void;\nexport function a(x: number): void;\n`;
     const source = `${overloads}export function a(x: any) {}\n`;
 
     for (const overwrite of [false, true]) {
-      const { code } = run(source, { filename: "a.ts", overwrite });
-
-      assert.equal(
-        code,
-        `${overloads}${block("a", [["x", "any"]])}\nexport function a(x: any) {}\n`
-      );
+      assert.equal(run(source, { filename: "a.ts", overwrite }).code, source);
     }
   });
 

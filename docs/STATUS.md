@@ -2,10 +2,10 @@
 project: autojsdoc
 track: onboard
 phase: build
-current_task: T12b
+current_task: T13
 needs_human: null
 blockers: []
-updated: 2026-12-31T18:01:04Z
+updated: 2026-12-31T18:22:03Z
 ---
 
 <!-- phase: idea | validation | brand | prd | plan | build | review | release | live | paused | dropped -->
@@ -19,6 +19,7 @@ T1–T12 approved. Working on branch `v2`; building T12b, then T13–T20.
 - Open: deprecate 1.x on npm after 2.0.0? (asked at the release gate)
 
 ## Recent
+- 2026-12-31 — T12b: no placeholder on implementations whose overloads are documented; a Windows-only test fixed; 1094 tests
 - 2026-12-31 — T7–T12 approved by the human; no placeholder on documented overloads; branch `v2` pushed so CI runs
 - 2026-12-31 — T12: several files per run, safe writes, hostile names escaped; group review 0 critical, 0 high; 1063 tests
 - 2026-12-31 — T10b: code stays under its line directives; semicolon-first docs, section headers and more typing blocks respected; 1001 tests

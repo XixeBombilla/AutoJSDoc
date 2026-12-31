@@ -53,7 +53,9 @@ describe("writeFile", () => {
       const [first, second] = open.mock.calls
         .map((call) => call.arguments)
         .filter(([, flags]) => flags === "wx");
-      assert.equal(path.dirname(first[0]), fs.realpathSync(path.dirname(file)));
+      // `native`, as the code under test: only it expands Windows short names.
+      const folder = fs.realpathSync.native(path.dirname(file));
+      assert.equal(path.dirname(first[0]), folder);
       assert.notEqual(first[0], second[0]);
       assert.equal(first[2], 0o600);
     }));
