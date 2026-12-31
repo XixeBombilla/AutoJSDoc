@@ -8,8 +8,8 @@ Each task is small enough for one builder session.
 | ID | Task | Depends on | Kit module | Agent | Status |
 |---|---|---|---|---|---|
 | T1 | Characterise v1 with tests that spawn the CLI | — | — | builder | done |
-| T2 | Untrack node_modules, fill .gitignore, add CI | T1 | — | builder | in_progress |
-| T3 | Extract a pure `transform(source, options)` | T2 | — | builder | todo |
+| T2 | Untrack node_modules, fill .gitignore, add CI | T1 | — | builder | done |
+| T3 | Extract a pure `transform(source, options)` | T2 | — | builder | in_progress |
 | T4 | One parser, insert text instead of reprinting, keep other comments | T3 | — | builder | todo |
 | T5 | Exported functions and blocks v1 left behind | T4 | — | builder | todo |
 | T6 | Clean block formatting, new golden output | T5 | — | builder | todo |
