@@ -283,7 +283,7 @@ describe("package", () => {
     assert.equal(manifest.repository.url, `git+${url}.git`);
     assert.equal(manifest.bugs.url, `${url}/issues`);
     assert.equal(manifest.homepage, `${url}#readme`);
-    assert.deepEqual(manifest.files, ["dist"]);
+    assert.deepEqual(manifest.files, ["dist", "CHANGELOG.md"]);
   });
 });
 

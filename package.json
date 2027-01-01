@@ -12,7 +12,8 @@
   },
   "homepage": "https://github.com/XixeBombilla/AutoJSDoc#readme",
   "files": [
-    "dist"
+    "dist",
+    "CHANGELOG.md"
   ],
   "bin": {
     "autojsdoc": "dist/cli.js"

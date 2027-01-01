@@ -2,10 +2,10 @@
 project: autojsdoc
 track: onboard
 phase: build
-current_task: T17
+current_task: T18
 needs_human: null
 blockers: []
-updated: 2027-01-01T20:02:25Z
+updated: 2027-01-01T20:23:09Z
 ---
 
 <!-- phase: idea | validation | brand | prd | plan | build | review | release | live | paused | dropped -->
@@ -19,6 +19,7 @@ T1–T12 approved. Working on branch `v2`; building T12b, then T13–T20.
 - Open: deprecate 1.x on npm after 2.0.0? (asked at the release gate)
 
 ## Recent
+- 2027-01-01 — T17: T17: README, CHANGELOG with upgrade notes, CONTRIBUTING; every README command was run; T20b closes the action's last low findings
 - 2027-01-01 — T20: T20: GitHub Action with check and fix modes; security review round 2 clean (0 critical, 0 high, 0 medium, 3 low)
 - 2027-01-01 — T19: T19: --check lists functions without JSDoc and writes nothing (exit 1 if any, 2 on an error); T16b closes the T12b-T15 review
 - 2027-01-01 — T16: T16: ESLint 10 with type-checked rules, run in every CI job; T13c fixes a false new.target warning. Review of T12b-T15: 0 critical, 0 high, 1 medium, 4 low
