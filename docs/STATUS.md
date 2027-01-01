@@ -2,10 +2,10 @@
 project: autojsdoc
 track: onboard
 phase: build
-current_task: T19
+current_task: T20
 needs_human: null
 blockers: []
-updated: 2027-01-01T09:21:53Z
+updated: 2027-01-01T19:01:30Z
 ---
 
 <!-- phase: idea | validation | brand | prd | plan | build | review | release | live | paused | dropped -->
@@ -19,6 +19,7 @@ T1–T12 approved. Working on branch `v2`; building T12b, then T13–T20.
 - Open: deprecate 1.x on npm after 2.0.0? (asked at the release gate)
 
 ## Recent
+- 2027-01-01 — T19: T19: --check lists functions without JSDoc and writes nothing (exit 1 if any, 2 on an error); T16b closes the T12b-T15 review
 - 2027-01-01 — T16: T16: ESLint 10 with type-checked rules, run in every CI job; T13c fixes a false new.target warning. Review of T12b-T15: 0 critical, 0 high, 1 medium, 4 low
 - 2026-12-31 — T15: T15: strict TypeScript, built with tsc to dist/; output identical to the JS version on 1234 files; T13b drops Babel 8's false redeclaration warning
 - 2026-12-31 — T14: T14: commander 15.1.0, typescript is development-only; two runtime dependencies

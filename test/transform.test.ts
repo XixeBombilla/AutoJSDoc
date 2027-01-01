@@ -21,6 +21,7 @@ describe("transform", () => {
       replaced: 0,
       removed: 0,
       errors: [],
+      missing: [{ name: "add", line: 1 }],
     });
   });
 
@@ -54,6 +55,7 @@ describe("transform", () => {
       replaced: 0,
       removed: 0,
       errors: [],
+      missing: [],
     });
   });
 
@@ -66,6 +68,7 @@ describe("transform", () => {
       replaced: 0,
       removed: 0,
       errors: [],
+      missing: [],
     });
   });
 
@@ -74,7 +77,7 @@ describe("transform", () => {
 
     assert.deepEqual(
       transform(source, { filename: "input.js", overwrite: true }),
-      { code: source, added: 0, replaced: 0, removed: 0, errors: [] }
+      { code: source, added: 0, replaced: 0, removed: 0, errors: [], missing: [] }
     );
   });
 
@@ -87,6 +90,7 @@ describe("transform", () => {
       replaced: 0,
       removed: 0,
       errors: [],
+      missing: [],
     });
   });
 });

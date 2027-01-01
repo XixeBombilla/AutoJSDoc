@@ -128,6 +128,12 @@ const lineStartAt = (
 ) =>
   lines.starts[countUpTo(lines.starts, position) - 1];
 
+/** The number of the line `position` is on, counting from 1. */
+export const lineNumber = (
+  { lines }: Pick<SourceFile, "lines">,
+  position: number
+) => countUpTo(lines.starts, position);
+
 /** Whether there is code before `position` on its line. */
 function followsCode(file: SourceFile, position: number) {
   const { source, comments } = file;

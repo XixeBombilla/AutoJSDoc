@@ -15,6 +15,8 @@ export interface DocTarget {
 export interface FoundFunction extends DocTarget {
   node: Located<t.Function>;
   name: string;
+  /** What names the function: a variable, a property or a member's key. */
+  key?: t.Node;
   overloads?: DocTarget[];
 }
 
@@ -71,6 +73,33 @@ function keyName(key: t.Node | undefined, computed: boolean | undefined) {
   const name =
     key.type === "Identifier" ? key.name : (key as { value?: unknown }).value;
   return typeof name === "string" && IDENTIFIER.test(name) ? name : undefined;
+}
+
+const ownName = (node: t.Function) =>
+  (node as Partial<t.FunctionDeclaration>).id?.name;
+
+/**
+ * Where a report finds `found` and what it calls it: at the name, if anything
+ * names it. A block says `anonymousFunction` for what has no name to write in a
+ * comment; a report can show the key as typed, or what is exported.
+ */
+export function reportAs(file: SourceFile, found: FoundFunction) {
+  const { node, key, computed, name, statement, outside, signatureStart } = found;
+  const text = ({ start, end }: t.Node) => file.source.slice(start!, end!);
+  const position =
+    key?.start ??
+    (node as Partial<t.FunctionDeclaration>).id?.start ??
+    signatureStart;
+  if (ownName(node) ?? keyName(key, computed)) return { position, name };
+  if (key) {
+    return { position, name: computed ? `[${text(key)}]` : text(key) };
+  }
+  if (statement.type === "ExportDefaultDeclaration") {
+    return { position, name: "default" };
+  }
+  // Without a key, what is in front of an assigned value is `module.exports`.
+  const target = outside.find(({ type }) => type === "MemberExpression");
+  return { position, name: target ? text(target) : name };
 }
 
 /**
@@ -263,9 +292,7 @@ function findFunctions(
   program: t.Program,
   { allFunctions = false } = {}
 ): FoundFunction[] {
-  const found: (Omit<FoundFunction, "name" | "signatureStart"> & {
-    key?: t.Node;
-  })[] = [];
+  const found: Omit<FoundFunction, "name" | "signatureStart">[] = [];
   // An explicit stack: long expression chains nest deeper than the call stack.
   const stack: Child[] = [{ node: program }];
 
@@ -299,11 +326,11 @@ function findFunctions(
 
   return found
     .sort((a, b) => a.node.start - b.node.start)
-    .map(({ key, ...entry }) => ({
+    .map((entry) => ({
       ...entry,
       name:
-        (entry.node as Partial<t.FunctionDeclaration>).id?.name ??
-        keyName(key, entry.computed) ??
+        ownName(entry.node) ??
+        keyName(entry.key, entry.computed) ??
         "anonymousFunction",
       signatureStart: signatureStart(file, entry.node),
     }));

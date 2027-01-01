@@ -2,7 +2,7 @@
 
 import fs from "fs";
 import path from "path";
-import { program } from "commander";
+import { Option, program } from "commander";
 import { atPosition, describeError } from "./errors.ts";
 import { LINE_BREAK } from "./nodes.ts";
 import { isTypeScript } from "./parse.ts";
@@ -14,6 +14,7 @@ interface Options {
   overwrite?: boolean;
   dryRun?: boolean;
   allFunctions?: boolean;
+  check?: boolean;
 }
 
 interface Counts {
@@ -28,7 +29,7 @@ interface InputFile {
   shown: string;
 }
 
-// stdout carries only `--dry-run` code; everything said to the user is stderr.
+// stdout carries only `--dry-run` code and the `--check` report; everything said to the user is stderr.
 // Each message is one line, so whatever a name or a library put in it is escaped.
 const say = (message: string) => process.stderr.write(`${printable(message)}\n`);
 
@@ -64,7 +65,7 @@ function summary(
 // Whether the code written last to stdout stopped in the middle of a line.
 let midLine = false;
 
-/** Dry-run code, each file's starting on a line of its own. */
+/** Dry-run code or report lines, each file's starting on a line of its own. */
 function print(code: string) {
   // Nobody is reading any more once a pipe was closed.
   if (code === "" || !process.stdout.writable) return;
@@ -86,16 +87,39 @@ function readInput(filePath: string, dryRun: boolean | undefined) {
   throw Object.assign(new Error("Not a regular file."), { code });
 }
 
+/** The text of a file, and the bytes it was read from. */
+function readSource(filePath: string, dryRun: boolean | undefined) {
+  // Fatal: decoding loosely would corrupt bytes far from our comments.
+  // The BOM is kept, so it is written back.
+  const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+  const bytes = readInput(filePath, dryRun);
+  return { bytes, source: decoder.decode(bytes) };
+}
+
+/**
+ * Print a `file:line name` line for each function of one file that a run would
+ * add a block to, and tell how many there are. Writes nothing. Throws if the
+ * file can't be read or parsed.
+ */
+function checkFile({ given, shown }: InputFile, options: Options) {
+  const { source } = readSource(given, false);
+  const { missing } = transform(source, {
+    filename: shown,
+    allFunctions: options.allFunctions,
+  });
+  const lines = missing.map(
+    ({ name, line }) => `${printable(`${given}:${line} ${name}`)}\n`
+  );
+  print(lines.join(""));
+  return missing.length;
+}
+
 /**
  * Document one file and tell whether that changes it. Throws if it can't be
  * read, parsed or written.
  */
 async function processFile({ given, shown }: InputFile, options: Options) {
-  // Fatal: decoding loosely would corrupt bytes far from our comments.
-  // The BOM is kept, so it is written back.
-  const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
-  const bytes = readInput(given, options.dryRun);
-  const source = decoder.decode(bytes);
+  const { bytes, source } = readSource(given, options.dryRun);
 
   const result = transform(source, {
     filename: shown,
@@ -164,11 +188,23 @@ function total(
   return `${changed + unchanged + failed} files: ${tally}`;
 }
 
+const plural = (count: number, word: string) =>
+  `${count} ${word}${count === 1 ? "" : "s"}`;
+
+// With `--check`, 1 means docs are missing, so every failure is 2, including a
+// mistake on the command line. That is reported before the options are known.
+const typed = process.argv.slice(2);
+const end = typed.indexOf("--");
+const checking = typed
+  .slice(0, end < 0 ? typed.length : end)
+  .some((argument) => argument === "--check" || argument.startsWith("--check="));
+const FAILURE = checking ? 2 : 1;
+
 // A reader such as `head` may close the pipe before all the code is written.
 process.stdout.on("error", (error: NodeJS.ErrnoException) => {
   if (error.code === "EPIPE") return;
   say(`Error: ${error.message}`);
-  process.exitCode = 1;
+  process.exitCode = FAILURE;
 });
 
 // Commander quotes what was typed. Only the break before its suggestion is its own.
@@ -177,8 +213,31 @@ function outputError(message: string, write: (text: string) => void) {
   write(`${lines.map(printable).join("\n")}\n`);
 }
 
+/** Check every file, then say how many functions have no docs. */
+function check(files: InputFile[], options: Options) {
+  let missing = 0;
+  let failed = 0;
+  for (const file of files) {
+    try {
+      missing += checkFile(file, options);
+    } catch (error) {
+      say(describeError(error, file.shown));
+      failed += 1;
+    }
+  }
+  const failures = failed > 0 ? `; ${plural(failed, "file")} failed` : "";
+  say(
+    `${plural(missing, "function")} without JSDoc in ${plural(files.length - failed, "file")}${failures}`
+  );
+  // A failed file outweighs missing docs. Keeps a failure already recorded.
+  const code = failed > 0 ? FAILURE : missing > 0 ? 1 : 0;
+  process.exitCode = Math.max(code, Number(process.exitCode ?? 0));
+}
+
 program
   .configureOutput({ outputError })
+  // Commander has printed its message by now, and exits 1 for every mistake.
+  .exitOverride(({ exitCode }) => process.exit(exitCode && FAILURE))
   .version(version)
   .argument(
     "<files...>",
@@ -190,8 +249,15 @@ program
     "--all-functions",
     "Also document arrows, function expressions, methods and nested functions"
   )
+  .addOption(
+    new Option(
+      "--check",
+      "List functions without JSDoc and write nothing (exit 1 if any, 2 on an error)"
+    ).conflicts(["overwrite", "dryRun"])
+  )
   .action(async (files: string[], options: Options) => {
     const paths = uniquePaths(files);
+    if (options.check) return check(paths, options);
     const counts = { changed: 0, unchanged: 0, failed: 0 };
     say("🚀 AutoJSDoc CLI is running...");
 

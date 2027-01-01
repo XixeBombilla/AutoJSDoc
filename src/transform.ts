@@ -5,6 +5,7 @@ import {
   insertion,
   inspectFunction,
   isSectionHeader,
+  lineNumber,
   readFile,
   removals,
   replacement,
@@ -14,6 +15,7 @@ import {
   type SourceFile,
 } from "./comments.ts";
 import findFunctions, {
+  reportAs,
   type DocTarget,
   type FoundFunction,
 } from "./findFunctions.ts";
@@ -40,6 +42,8 @@ const typesCode = ({ value }: Comment) => TYPE_TAG.test(value);
  * `replaced` counts functions whose block `overwrite` changed: one written
  * again as it was is not counted. `overwrite` also takes out the blocks 1.x left
  * behind, which `removed` counts. `errors` lists what the parser recovered from.
+ * `missing` lists the functions that got a new block, in source order, each with
+ * its line in `source`.
  */
 function transform(
   source: string,
@@ -61,6 +65,7 @@ function transform(
   let added = 0;
   let replaced = 0;
   let removed = 0;
+  const missing: { name: string; line: number }[] = [];
 
   const functions = findFunctions(file, ast.program, { allFunctions });
   const statements = new Set(functions.map(({ statement }) => statement.start));
@@ -70,10 +75,16 @@ function transform(
     added += change.added;
     replaced += change.replaced;
     removed += change.removed;
+    if (change.added > 0) {
+      const { name, position } = reportAs(file, found);
+      missing.push({ name, line: lineNumber(file, position) });
+    }
   }
 
   const { errors } = ast;
-  if (edits.length === 0) return { code: source, added, replaced, removed, errors };
+  if (edits.length === 0) {
+    return { code: source, added, replaced, removed, errors, missing };
+  }
 
   // The edits of a function nested in another's signature come in between.
   const code = applyEdits(
@@ -81,7 +92,7 @@ function transform(
     edits.sort((a, b) => a.start - b.start)
   );
   assertStillParses(ast, code, filename);
-  return { code: bom + code, added, replaced, removed, errors };
+  return { code: bom + code, added, replaced, removed, errors, missing };
 }
 
 /**
