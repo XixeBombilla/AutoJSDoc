@@ -4,6 +4,17 @@ AutoJSDoc is a command line tool that adds JSDoc blocks to the functions in Java
 
 It inserts comments and leaves the code as it was. With `--check` it only reports the functions that have no JSDoc. A GitHub Action does either on pull requests.
 
+## What's new in 2.0
+
+- **`--check`** lists the functions that have no JSDoc and writes nothing. [More](#check-for-missing-jsdoc)
+- **`--all-functions`** also documents arrows, function expressions, methods and nested functions. [More](#which-functions)
+- **A GitHub Action** checks pull requests, or adds the missing blocks to them. [More](#github-action)
+- **TypeScript types** are copied into the blocks.
+- **Several files** in one run.
+- **Your code and comments stay as they are.** 1.x could delete comments above functions.
+
+The minimum is now Node.js 22.18, or 24.11 on version 24. Coming from 1.x? Read the [upgrade notes](CHANGELOG.md#upgrading-from-1x) first.
+
 ## Install
 
 You need Node.js 22.18 or a later 22 release, or 24.11 or later.
@@ -118,6 +129,41 @@ autojsdoc [options] <files...>
 | `-h, --help` | Print the help. |
 
 `-o` keeps blocks with type tags (`@type`, `@satisfies`, `@overload`, `@this`, `@template`), file headers such as license blocks, section headers (no tag, then a blank line) and ESLint comments such as `/** global x */`. It also removes the misplaced blocks that 1.x could leave after `export` or inside a signature.
+
+### Update existing blocks
+
+Functions that already have a JSDoc block are left alone, so a block can fall behind the code. Here `src/price.js` was documented before `currency` was added:
+
+```js
+/**
+ * format - Automatically generated function description.
+ * @param {number} amount - amount of the format function.
+ * @returns {string} - The result of format.
+ */
+export function format(amount, currency = "USD") {
+  return `${amount} ${currency}`;
+}
+```
+
+```console
+$ npx autojsdoc -o src/price.js
+🚀 AutoJSDoc CLI is running...
+✅ JSDoc comments replaced in /home/you/project/src/price.js: 1 replaced
+```
+
+```js
+/**
+ * format - Automatically generated function description.
+ * @param {number} amount - amount of the format function.
+ * @param {string} [currency="USD"] - currency of the format function.
+ * @returns {string} - The result of format.
+ */
+export function format(amount, currency = "USD") {
+  return `${amount} ${currency}`;
+}
+```
+
+`-o` writes the whole block again, so a description you wrote yourself is replaced too.
 
 ## Which functions
 
