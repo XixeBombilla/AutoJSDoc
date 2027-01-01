@@ -8,14 +8,12 @@ import {
   parse,
   type ParseResult,
   type ParserOptions,
-  type ParserPlugin,
 } from "@babel/parser";
 import transform from "../src/transform.ts";
 import {
   assertWellFormed,
   BREAK,
   walk,
-  WORD_NAME,
   writable,
   type Holder,
   type Parsed,
@@ -92,15 +90,16 @@ function held(node: t.Node, parent: t.Node | undefined): Held | undefined {
         return { fn: functionIn(right), key: left };
       }
       if (left.type !== "MemberExpression") return undefined;
-      const member = left as t.MemberExpression & {
+      const member = left as {
         object: { name?: string };
-        property: { name?: string };
+        property: t.Node & { name?: string };
+        computed: boolean;
       };
       const whole =
         member.object.name === "module" && member.property.name === "exports";
       return {
         fn: functionIn(right),
-        key: whole ? undefined : member.property as t.Node,
+        key: whole ? undefined : member.property,
         computed: member.computed,
       };
     }
@@ -662,10 +661,10 @@ export function compareBlocks(
       assertWellFormed(block, holder!, parsedOutput());
 
       if (isReplacement) {
-        assertNotTyping(old!);
-        assertNotHeader(source, old!, i + old!.length);
-        replaced.push(old!);
-        ({ i, j } = afterReplaced(source, output, i + old!.length, after, style));
+        assertNotTyping(old);
+        assertNotHeader(source, old, i + old.length);
+        replaced.push(old);
+        ({ i, j } = afterReplaced(source, output, i + old.length, after, style));
       } else {
         assert.equal(gap, eol + indent, "the line after a new block");
         inserted += 1;
@@ -700,7 +699,7 @@ export function compareBlocks(
   }
   assertCoveredLinesKept(source, output, filename);
   const kept = remaining + source.slice(copied);
-  let keptHolders;
+  let keptHolders: ReturnType<typeof holdersOf> | undefined;
   assertDirectivesAdjacent(
     kept,
     output,

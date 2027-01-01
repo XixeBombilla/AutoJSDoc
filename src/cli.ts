@@ -34,7 +34,7 @@ const say = (message: string) => process.stderr.write(`${printable(message)}\n`)
 
 const { version } = JSON.parse(
   fs.readFileSync(new URL("../package.json", import.meta.url), "utf8")
-);
+) as { version: string };
 
 function summary(
   filePath: string,
@@ -165,7 +165,7 @@ function total(
 }
 
 // A reader such as `head` may close the pipe before all the code is written.
-process.stdout.on("error", (error) => {
+process.stdout.on("error", (error: NodeJS.ErrnoException) => {
   if (error.code === "EPIPE") return;
   say(`Error: ${error.message}`);
   process.exitCode = 1;

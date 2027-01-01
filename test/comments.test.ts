@@ -270,7 +270,7 @@ describe("placement", () => {
       code,
       `if (x) {\n  ${NEW.replaceAll("\n", "\n  ")}\n  function a() {}\n}\n`
     );
-    assert.match(code, /description\.\n   \* @returns.*\.\n   \*\/\n/);
+    assert.match(code, /description\.\n {3}\* @returns.*\.\n {3}\*\/\n/);
   });
 
   test("the file's line ending is used inside the block", () => {

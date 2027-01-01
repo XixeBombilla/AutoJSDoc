@@ -315,7 +315,7 @@ describe("A8: size and reuse", () => {
       "string",
     ],
   ]) {
-    test(`${title} does not overflow the stack`, () => {
+    test(`${String(title)} does not overflow the stack`, () => {
       const func = { params: [], body: expression } as unknown as t.Function;
 
       assert.equal(inferReturnType(func, []), type);

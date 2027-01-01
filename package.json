@@ -21,6 +21,7 @@
     "start": "node dist/cli.js",
     "build": "node -e \"fs.rmSync('dist', { recursive: true, force: true })\" && tsc -p tsconfig.build.json",
     "typecheck": "tsc",
+    "lint": "eslint . --max-warnings 0",
     "prepack": "npm run build",
     "test": "npm run build && node --test \"test/**/*.test.ts\""
   },
@@ -44,7 +45,11 @@
   },
   "license": "MIT",
   "devDependencies": {
+    "@babel/types": "^8.1.8",
+    "@eslint/js": "^10.0.1",
     "@types/node": "^22.20.8",
-    "typescript": "~6.0.3"
+    "eslint": "^10.17.0",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.79.0"
   }
 }

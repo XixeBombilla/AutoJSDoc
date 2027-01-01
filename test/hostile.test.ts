@@ -24,6 +24,7 @@ function assertHarmless(text: string) {
   assert.doesNotMatch(text, /##\[/);
   assert.doesNotMatch(
     text,
+    // eslint-disable-next-line no-control-regex -- finding control characters is the point
     /[\x00-\x09\x0b-\x1f\x7f-\x9f\u061c\u200e\u200f\u2028-\u202e\u2066-\u2069]/
   );
 }

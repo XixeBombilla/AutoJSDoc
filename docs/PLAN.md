@@ -25,8 +25,8 @@ Each task is small enough for one builder session.
 | T13 | @babel/parser 8 and the new Node minimum | T12 | — | builder | done |
 | T14 | commander 15, drop `typescript` from runtime | T13 | — | builder | done |
 | T15 | Migrate to strict TypeScript, built with `tsc` | T14 | — | builder | done |
-| T16 | ESLint and the full CI pipeline | T15 | — | builder | in_progress |
-| T19 | `--check`: report missing JSDoc without writing | T16 | — | builder | todo |
+| T16 | ESLint and the full CI pipeline | T15 | — | builder | done |
+| T19 | `--check`: report missing JSDoc without writing | T16 | — | builder | in_progress |
 | T20 | GitHub Action for pull requests, fix and check modes | T19 | — | builder | todo |
 | T17 | README, CHANGELOG with upgrade note, CONTRIBUTING | T20 | — | builder | todo |
 | T18 | Release readiness: tarball check (no publish) | T17 | — | builder | todo |

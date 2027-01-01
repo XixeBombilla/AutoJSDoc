@@ -255,7 +255,15 @@ describe("messages", () => {
 describe("package", () => {
   const manifest = JSON.parse(
     fs.readFileSync(new URL("../package.json", import.meta.url), "utf8")
-  );
+  ) as {
+    version: string;
+    main?: string;
+    exports?: unknown;
+    repository: { url: string };
+    bugs: { url: string };
+    homepage: string;
+    files: string[];
+  };
 
   test("A17: --version matches package.json", () => {
     const result = spawnCli(["--version"]);

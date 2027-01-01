@@ -222,7 +222,7 @@ function describeParams(
       used.add(name);
     }
 
-    if (rest) return [describeRest(file, param as t.RestElement, name)];
+    if (rest) return [describeRest(file, param, name)];
     return describe(file, param as Pattern, name, name);
   });
 

@@ -32,7 +32,8 @@ export function* walk(
     const [node, parent] = stack.pop()!;
     yield [node, parent];
     for (const value of Object.values(node)) {
-      for (const child of [value].flat()) {
+      // Anything on a node: only what has a string `type` is a child.
+      for (const child of [value].flat() as ({ type?: unknown } | null | undefined)[]) {
         if (typeof child?.type === "string") {
           stack.push([child as t.Node, node]);
         }
@@ -119,7 +120,7 @@ export function assertWellFormed(
         /^ \* @returns \{(?<type>.+)\} - The result of (?<owner>\S+)\.$/
       )?.groups;
     assert.equal(result?.owner, name, shape);
-    const type = result!.type!;
+    const type = result.type;
     if (!fn.returnType) assert.ok(isInferred(type, parsed), shape);
     assertReadable("@returns", type);
   }
@@ -138,7 +139,7 @@ export function assertWellFormed(
         found.owner === name,
       bad
     );
-    const type = found!.type!;
+    const type = found.type;
     assertReadable("@param", type);
     if (!declared) assert.match(type, PARAM_TYPE, bad);
   }

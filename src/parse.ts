@@ -36,7 +36,8 @@ function parse(source: string, filename: string): ParseResult {
     }
   }
 
-  if (!best) throw failure;
+  // With no reading at all, every attempt threw.
+  if (!best) throw failure!;
   return best;
 }
 
