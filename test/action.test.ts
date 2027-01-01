@@ -303,6 +303,40 @@ describe("action: which files", () => {
     assert.equal(repo.remoteHead(), head);
   });
 
+  test("looks at each name once, however many differ only in case", (t) => {
+    const names = Array.from({ length: 200 }, (_, index) => {
+      const letters = [..."abcdefgh"].map((c, bit) => ((index >> bit) & 1 ? c.toUpperCase() : c));
+      return `${letters.join("")}.js`;
+    });
+    const repo = repository(t, { head: {} });
+    const head = plumb(repo, repo.head, names.map((name): Entry => ["100644", name, DOCUMENTED]));
+    repo.git(repo.workspace, "fetch", "--quiet", "--depth=1", "origin", head);
+    repo.git(repo.workspace, "checkout", "--quiet", "--force", "--detach", head);
+    // Counts the look-ups, and answers them as a case-sensitive disk would.
+    const counter = path.join(repo.root, "count.mjs");
+    const count = path.join(repo.root, "count");
+    fs.writeFileSync(
+      counter,
+      `import fs from "node:fs";
+const { lstatSync } = fs;
+const seen = new Map();
+let calls = 0;
+fs.lstatSync = (file, options) => {
+  if (!options?.bigint) return lstatSync(file, options);
+  calls++;
+  if (!seen.has(file)) seen.set(file, BigInt(seen.size + 1));
+  return { dev: 1n, ino: seen.get(file) };
+};
+process.on("exit", () => calls && fs.writeFileSync(${JSON.stringify(count)}, String(calls)));
+`
+    );
+    const env = { NODE_OPTIONS: `--import=${pathToFileURL(counter).href}` };
+    const { status, log, outputs } = act(repo, { head, env });
+    assert.equal(status, 0, log);
+    assert.match(outputs, /^files=200$/m);
+    assert.equal(Number(fs.readFileSync(count, "utf8")), names.length);
+  });
+
   test("checks a file that used to be a link", (t) => {
     const repo = repository(t, { head: {} });
     const base = plumb(repo, repo.head, [["120000", "was-link.js", "elsewhere"]], "linked");
@@ -650,6 +684,24 @@ describe("action: fix", () => {
     assert.equal(status, 0, log);
     assert.match(show(repo, "a.js"), /^\/\*\*\n/);
     assert.ok(!show(repo, "a.js").includes("\r"));
+  });
+
+  test("pushes no commit that changes the line ends the file is stored with", (t) => {
+    const repo = repository(t, { head: {} });
+    // Stored with CRLF, under an attribute that makes git store LF from now on.
+    const head = plumb(repo, repo.head, [
+      ["100644", "a.js", SOURCE.replaceAll("\n", "\r\n")],
+      ["100644", ".gitattributes", "*.js text\n"],
+    ]);
+    repo.git(repo.workspace, "fetch", "--quiet", "--depth=1", "origin", head);
+    repo.git(repo.workspace, "checkout", "--quiet", "--detach", head);
+    // An index newer than the files: git then doesn't read them again before the tool runs.
+    const later = new Date(Date.now() + 10_000);
+    fs.utimesSync(path.join(repo.workspace, ".git", "index"), later, later);
+    const { status, log } = act(repo, { ...FIX, head });
+    assert.equal(status, 1, log);
+    assert.match(log, /^::error::.*a\.js differs.*nothing was pushed/m);
+    assert.equal(repo.remoteHead(), head);
   });
 
   for (const branch of ["--force", "-d", "a;$(touch${IFS}pwned)&{x}", "+plus", "feature/ñ"]) {

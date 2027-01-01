@@ -237,28 +237,54 @@ function refuseCollisions(git: Git, workspace: string, files: string[], head: st
   for (const bytes of tree) {
     const name = bytes.toString();
     const key = folded(name);
-    spellings.set(key, [...(spellings.get(key) ?? []), name]);
+    const list = spellings.get(key);
+    if (list) list.push(name);
+    else spellings.set(key, [name]);
   }
+
+  // Each name is looked up once: thousands may differ only in case.
+  const identities = new Map<string, string | undefined>();
   const identity = (name: string) => {
+    if (identities.has(name)) return identities.get(name);
+    let id: string | undefined;
     try {
       const { dev, ino } = fs.lstatSync(path.join(workspace, name), { bigint: true });
       // Without file numbers, the names decide.
-      return ino ? `${dev}:${ino}` : folded(name);
+      id = ino ? `${dev}:${ino}` : folded(name);
     } catch {
-      return undefined;
+      // Not on this disk.
     }
+    identities.set(name, id);
+    return id;
   };
+  /** The commit's paths of one folded name, by the file each one is here. */
+  const groups = new Map<string, Map<string, string[]>>();
+  const group = (key: string) => {
+    let byFile = groups.get(key);
+    if (byFile) return byFile;
+    byFile = new Map();
+    for (const name of spellings.get(key) ?? []) {
+      const id = identity(name);
+      if (id === undefined) continue;
+      const list = byFile.get(id);
+      if (list) list.push(name);
+      else byFile.set(id, [name]);
+    }
+    groups.set(key, byFile);
+    return byFile;
+  };
+
   for (const file of files) {
     const parts = file.split("/");
     for (let length = 1; length <= parts.length; length++) {
       const name = parts.slice(0, length).join("/");
-      for (const other of spellings.get(folded(name)) ?? []) {
-        const id = identity(name);
-        if (other !== name && id !== undefined && id === identity(other)) {
-          throw new Failure(
-            `./${name} and ./${other} are one file on this runner, so they can't both be checked. Rename one.`
-          );
-        }
+      const id = identity(name);
+      if (id === undefined) continue;
+      const other = group(folded(name)).get(id)?.find((found) => found !== name);
+      if (other !== undefined) {
+        throw new Failure(
+          `./${name} and ./${other} are one file on this runner, so they can't both be checked. Rename one.`
+        );
       }
     }
   }
@@ -462,12 +488,18 @@ function targetRef(git: Git, { head, branch }: PullRequest) {
   return ref;
 }
 
-/** Throw unless the commit holds each file's text, CRLF possibly made LF. */
+/**
+ * Throw unless the commit holds each file's text. CRLF may have been made LF, but
+ * only for a file the parent commit doesn't store with CRLF.
+ */
 function verifyCommit(git: Git, texts: Map<string, Buffer>) {
+  const blob = (commit: string, file: string) =>
+    git.run(["cat-file", "blob", `${commit}:${file}`]);
   for (const [file, text] of texts) {
-    const stored = git.run(["cat-file", "blob", `HEAD:${file}`]);
+    const stored = blob("HEAD", file);
+    if (stored.equals(text)) continue;
     const unix = Buffer.from(text.toString("latin1").replaceAll("\r\n", "\n"), "latin1");
-    if (!stored.equals(text) && !stored.equals(unix)) {
+    if (!stored.equals(unix) || blob("HEAD^", file).includes("\r\n")) {
       throw new Failure(`The commit of ./${file} differs from the file, so nothing was pushed.`);
     }
   }
