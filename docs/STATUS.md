@@ -2,23 +2,27 @@
 project: autojsdoc
 track: onboard
 phase: build
-current_task: T18
-needs_human: null
+current_task: null
+needs_human: { type: approval, summary: "Review the finished 2.0.0 (docs/qa/B3.md), then decide on a pull request to main", since: "2027-01-01T20:46:51Z" }
 blockers: []
-updated: 2027-01-01T20:23:09Z
+updated: 2027-01-01T20:46:51Z
 ---
 
 <!-- phase: idea | validation | brand | prd | plan | build | review | release | live | paused | dropped -->
 <!-- needs_human: null, or { type: approval|decision|qa|question, summary: "...", since: "<ISO>" } -->
 
 ## Now
-T1–T12 approved. Working on branch `v2`; building T12b, then T13–T20.
+T13–T20 are built, reviewed and pushed to `v2`. Waiting for the human's review of 2.0.0: docs/qa/B3.md. Nothing is published.
 
 ## Next
-- T13–T16, T19, T20, T17, T18, then group review and human review
-- Open: deprecate 1.x on npm after 2.0.0? (asked at the release gate)
+Each step needs the human's yes:
+1. Pull request `v2` to `main`; the action runs for real in check mode.
+2. Date the CHANGELOG entry, merge, `npm publish`, delete the branch `v2`, tags `v2.0.0` and a moving `v2`.
+3. Try fix mode on a test pull request.
+4. Deprecate 1.x on npm.
 
 ## Recent
+- 2027-01-01 — T18: version 2.0.0, packed and installed in an empty project, upgrade from 1.0.1 tried; final review of T13–T20: no code defects, docs fixed (T18b); 1244 tests
 - 2027-01-01 — T17: T17: README, CHANGELOG with upgrade notes, CONTRIBUTING; every README command was run; T20b closes the action's last low findings
 - 2027-01-01 — T20: T20: GitHub Action with check and fix modes; security review round 2 clean (0 critical, 0 high, 0 medium, 3 low)
 - 2027-01-01 — T19: T19: --check lists functions without JSDoc and writes nothing (exit 1 if any, 2 on an error); T16b closes the T12b-T15 review

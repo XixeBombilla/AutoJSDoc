@@ -29,7 +29,7 @@ Each task is small enough for one builder session.
 | T19 | `--check`: report missing JSDoc without writing | T16 | — | builder | done |
 | T20 | GitHub Action for pull requests, fix and check modes | T19 | — | builder | done |
 | T17 | README, CHANGELOG with upgrade note, CONTRIBUTING | T20 | — | builder | done |
-| T18 | Release readiness: tarball check (no publish) | T17 | — | builder | in_progress |
+| T18 | Release readiness: tarball check (no publish) | T17 | — | builder | done |
 
 D tasks (Agent `ux-designer`) design a feature before its build tasks; they end at a design review gate.
 Status values: todo · in_progress · review · done · blocked
