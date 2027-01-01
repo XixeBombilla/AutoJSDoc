@@ -7,6 +7,23 @@ import { fileURLToPath } from "node:url";
 // The only place the tests name the command under test.
 export const CLI_PATH = fileURLToPath(new URL("../dist/cli.js", import.meta.url));
 
+/** npm's own script, also when the tests run without npm. */
+export function npmCli() {
+  if (process.env.npm_execpath) return process.env.npm_execpath;
+  const bin = path.dirname(process.execPath);
+  const script = path.join("node_modules", "npm", "bin", "npm-cli.js");
+  const beside = [path.join(bin, script), path.join(bin, "..", "lib", script)];
+  const found = beside.find((candidate) => fs.existsSync(candidate));
+  if (found) return found;
+  // Homebrew keeps npm apart from node, with a link to it on PATH.
+  const onPath = (process.env.PATH ?? "")
+    .split(path.delimiter)
+    .map((folder) => path.join(folder, "npm"))
+    .find((candidate) => fs.existsSync(candidate));
+  if (!onPath) throw new Error("npm not found");
+  return fs.realpathSync(onPath);
+}
+
 export const BANNER = "🚀 AutoJSDoc CLI is running...\n";
 
 export function spawnCli(args: string[], options: SpawnSyncOptions = {}) {

@@ -1,7 +1,7 @@
 // The safety check of PLAN.md "Testing strategy": output minus our blocks equals
 // the input, the output parses again, and a second run changes nothing. It
 // deliberately shares no code with src/, so a bug there cannot hide itself.
-// Later tasks: add fixtures to fixtures.js, or call `assertSafe` directly.
+// Later tasks: add fixtures to fixtures.ts, or call `assertSafe` directly.
 import type * as t from "@babel/types";
 import assert from "node:assert/strict";
 import {
@@ -64,7 +64,6 @@ const functionIn = (node: t.Node | null | undefined) => {
     : undefined;
 };
 
-/** The function `node` holds, as the flag table of PLAN.md has it. */
 /** A function, and the key that names it. */
 interface Held {
   fn: t.Function | undefined;
@@ -72,6 +71,7 @@ interface Held {
   computed?: boolean;
 }
 
+/** The function `node` holds, as the flag table of PLAN.md has it. */
 function held(node: t.Node, parent: t.Node | undefined): Held | undefined {
   switch (node.type) {
     case "FunctionDeclaration":
@@ -129,15 +129,15 @@ function held(node: t.Node, parent: t.Node | undefined): Held | undefined {
   }
 }
 
-/**
- * The statements of `code` a block may go above, keyed by where they start, as
- * `{ fn, name, headEnd }`. Worked out from our own parse.
- */
 /** A holder, and where the signature of its function starts. */
 interface Above extends Holder {
   headEnd: number;
 }
 
+/**
+ * The statements of `code` a block may go above, keyed by where they start, as
+ * `{ fn, name, headEnd }`. Worked out from our own parse.
+ */
 function holdersOf(code: string, filename: string, allFunctions: boolean) {
   const holders = new Map<number, Above>();
   const taken = new Set<t.Node>();

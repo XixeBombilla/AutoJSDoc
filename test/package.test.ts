@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { after, before, describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { block, documentedNames } from "./helpers.ts";
+import { block, documentedNames, npmCli } from "./helpers.ts";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 
@@ -25,9 +25,6 @@ const manifestIn = (folder: string) =>
  * `--ignore-scripts`, which would delete `dist/` under the other test files.
  */
 function pack(folder: string) {
-  const npm = process.env.npm_execpath;
-  assert.ok(npm, "run through npm test");
-
   const copy = path.join(folder, "repository");
   const modules = path.join(ROOT, "node_modules");
   // Windows may hand the filter `\\?\` paths.
@@ -43,7 +40,7 @@ function pack(folder: string) {
   execFileSync(
     process.execPath,
     [
-      npm,
+      npmCli(),
       "pack",
       "--ignore-scripts",
       "--offline",

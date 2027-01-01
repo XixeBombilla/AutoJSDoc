@@ -8,6 +8,7 @@ import os from "node:os";
 import path from "node:path";
 import { describe, test, type TestContext } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { npmCli } from "./helpers.ts";
 
 const ACTION = fileURLToPath(new URL("../action/run.ts", import.meta.url));
 const { version: OWN_VERSION } = JSON.parse(
@@ -768,8 +769,7 @@ describe("action: install", () => {
     versions: string[],
     script = "console.log(`stand-in ran with ${process.argv.slice(2).join(' ')}`);\n"
   ) {
-    const npm = process.env.npm_execpath;
-    assert.ok(npm, "run through npm test");
+    const npm = npmCli();
     const packages = new Map<string, Buffer>();
     for (const version of versions) {
       const folder = path.join(repo.root, `package-${version}`);

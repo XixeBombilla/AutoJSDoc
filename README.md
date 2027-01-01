@@ -1,6 +1,6 @@
 # AutoJSDoc
 
-AutoJSDoc is a command line tool that adds JSDoc blocks to the functions in JavaScript and TypeScript files. Each block has one `@param` line per parameter and a `@returns` line. Types come from TypeScript annotations or are guessed from the code. The descriptions are placeholders for you to fill in.
+AutoJSDoc is a command line tool that adds JSDoc blocks to the functions in JavaScript and TypeScript files. Each block has one `@param` line per parameter and, except for constructors and setters, a `@returns` line. Types come from TypeScript annotations or are guessed from the code. The descriptions are placeholders for you to fill in.
 
 It inserts comments and leaves the code as it was. With `--check` it only reports the functions that have no JSDoc. A GitHub Action does either on pull requests.
 
@@ -110,14 +110,14 @@ autojsdoc [options] <files...>
 
 | Option | What it does |
 |---|---|
-| `-o, --overwrite` | Replace existing JSDoc blocks with new ones. Text you wrote in them is lost. |
+| `-o, --overwrite` | Replace every JSDoc block that isn't kept (see below), hand-written ones too. Review the diff. |
 | `--dry-run` | Print the result and write nothing. |
 | `--all-functions` | Also document arrows, function expressions, methods and nested functions. |
 | `--check` | List functions without JSDoc and write nothing. Can't be used with `-o` or `--dry-run`. |
 | `-V, --version` | Print the version. |
 | `-h, --help` | Print the help. |
 
-`-o` keeps blocks with type tags (`@type`, `@satisfies`, `@overload`, `@this`, `@template`), file headers such as license blocks, and section headers (no tag, then a blank line). It also removes the misplaced blocks that 1.x could leave after `export` or inside a signature.
+`-o` keeps blocks with type tags (`@type`, `@satisfies`, `@overload`, `@this`, `@template`), file headers such as license blocks, section headers (no tag, then a blank line) and ESLint comments such as `/** global x */`. It also removes the misplaced blocks that 1.x could leave after `export` or inside a signature.
 
 ## Which functions
 

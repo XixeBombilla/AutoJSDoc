@@ -47,6 +47,29 @@ const FILE_TAG =
 const LICENSE =
   /^[\s*]*(SPDX-License-Identifier|Copyright\s*:?\s*(\d{4}|\(c\)|©)|(This (file|code|source code|software) is )?Licensed under)/im;
 
+// ESLint's comments that configure a file or a region. Written as `/** */` they
+// look like docs, so each pattern is strict enough to leave a description alone.
+const GLOBAL_VALUE = "(?:true|false|readonly|readable|writable|writeable|off)";
+const GLOBAL = String.raw`[\w$]+(?:\s*:\s*${GLOBAL_VALUE})?`;
+const ESLINT_CONFIG = [
+  /^eslint-(disable|enable|env)(?![\w-])/,
+  // Rules with a severity: `eslint no-alert: 0`, `eslint quotes: ["error"]`.
+  /^eslint\s+["']?[@\w/-]+["']?\s*:\s*(\[|["']?(off|warn|error|[0-2])["']?\s*(,|$))/,
+  // `global a, b:writable`, and nothing but names: not "global error handler".
+  new RegExp(
+    String.raw`^globals?\s+${GLOBAL}(?:(?:\s*,\s*|(?<=:\s*${GLOBAL_VALUE})\s+)${GLOBAL})*\s*,?$`
+  ),
+];
+
+/** Whether the comment, without its margin and `-- reason`, configures ESLint. */
+function isEslintConfig({ value }: Comment) {
+  const text = value
+    .replace(/^[\s*]*/gm, "")
+    .replace(/\s--\s[\s\S]*$/, "")
+    .trim();
+  return ESLINT_CONFIG.some((pattern) => pattern.test(text));
+}
+
 // TypeScript reads a directive from the last line of a block comment.
 function isDirective(comment: Comment, pattern = DIRECTIVE) {
   const lines = [comment.value];
@@ -56,10 +79,11 @@ function isDirective(comment: Comment, pattern = DIRECTIVE) {
   return lines.some((line) => pattern.test(line.replace(/^[\s*/]+/, "")));
 }
 
-// Exactly `/**`: not `/*`, `/*!`, `/***`, `/**/` or `/**!`.
+// Exactly `/**`: not `/*`, `/*!`, `/***`, `/**/` or `/**!`. Nor settings for ESLint.
 const isDocShaped = (source: string, comment: Comment) =>
   comment.type === "CommentBlock" &&
-  /^\/\*\*(?![*/!])/.test(source.slice(comment.start, comment.start + 4));
+  /^\/\*\*(?![*/!])/.test(source.slice(comment.start, comment.start + 4)) &&
+  !isEslintConfig(comment);
 
 // Blocks that describe the file or a type: those with a file-level tag, and
 // untagged license headers.

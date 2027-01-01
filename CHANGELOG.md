@@ -7,8 +7,10 @@
 - Node.js 22.18 or a later 22 release, or 24.11 or later, is required.
 - 1.x could delete comments above functions, and replaced existing JSDoc in JavaScript files without `-o`. Check the diffs of past runs.
 - Status messages are written to stderr, not stdout.
-- The block format and the guessed types changed. Run with `-o` to refresh old blocks. This replaces text you wrote in them.
+- The block format and the guessed types changed. Run with `-o` to refresh old blocks. `-o` replaces every JSDoc block it doesn't keep, including ones written by hand, not only old generated ones, so review the diff.
 - `-o` keeps blocks with `@type`, `@satisfies`, `@overload`, `@this` or `@template`, and file and section headers.
+- The implementation of an overloaded function no longer gets a block of its own when one of its signatures has JSDoc, with or without `-o`. With `-o`, a block already on the implementation is still replaced.
+- A function that shares its line with other code under a directive comment such as `// @ts-ignore` is skipped. 1.x added a block, which moved the code away from the directive.
 - `import "autojsdoc"` no longer runs the command. The package has no library entry point.
 
 ### Added
@@ -29,6 +31,7 @@
 
 - Syntax such as `?.` in JavaScript files no longer stops the run.
 - The block of an exported function goes above `export`.
+- ESLint comments written as `/** */`, such as `/** global x */`, are no longer taken for a function's docs.
 - Default and rest parameters are no longer documented as `undefined`.
 - `--version` prints the installed version.
 

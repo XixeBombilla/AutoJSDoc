@@ -16,7 +16,7 @@ export interface Entry {
 type Binding = t.Identifier | t.ArrayPattern | t.ObjectPattern;
 type Pattern = Binding | t.AssignmentPattern;
 
-// Words a name may start with, per type. leftovers.js keeps its own, looser copy
+// Words a name may start with, per type. leftovers.ts keeps its own, looser copy
 // of the 1.x rules.
 const PREFIXES: [string, string[]][] = [
   ["number", ["num", "number", "count", "total", "sum", "amount"]],
@@ -96,8 +96,6 @@ function labelFor(
   const value = printDefault(fallback);
   return value === undefined ? `[${name}]` : `[${name}=${value}]`;
 }
-
-// Property names that can follow a dot in a JSDoc name.
 
 /** The name of a property's key, unless it is computed or can't be written. */
 function keyName({

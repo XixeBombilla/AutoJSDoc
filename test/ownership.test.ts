@@ -229,3 +229,53 @@ describe("a section header is left alone", () => {
     });
   }
 });
+
+describe("ESLint's settings in `/** */` are not docs", () => {
+  const FUNCTION = "function a() {}\n";
+
+  for (const text of [
+    "eslint-disable no-alert",
+    "eslint-disable",
+    "eslint-enable",
+    "eslint-env node",
+    "eslint no-x: 0",
+    'eslint quotes: ["error", "double"]',
+    "eslint a/b: 'off', c: 2 -- why not",
+    "global x",
+    "globals x",
+    "global x, y:writable",
+    "global a:false b:readonly",
+    "global\n *   a,\n *   b\n",
+  ]) {
+    for (const overwrite of [false, true]) {
+      test(`${JSON.stringify(text)} stays, overwrite ${overwrite}`, () => {
+        const directive = `/** ${text} */\n`;
+        const result = assertSafe(`${directive}${FUNCTION}`, {
+          filename: "a.js",
+          overwrite,
+          replaces: [],
+        });
+        assert.equal(result.code, `${directive}${block("a")}\n${FUNCTION}`);
+        assert.equal(result.added, 1);
+      });
+    }
+  }
+
+  for (const text of [
+    "Global state.",
+    "global state.",
+    "Global x",
+    "global error handler",
+    "globally unique",
+    "eslint rule that checks names",
+    "eslint plugin: error reporting",
+    "eslint: runs the linter",
+    "Reads eslint-disable comments.",
+  ]) {
+    test(`but ${JSON.stringify(text)} is a description`, () => {
+      const source = `/** ${text} */\n${FUNCTION}`;
+
+      assert.equal(assertSafe(source, { filename: "a.js" }).code, source);
+    });
+  }
+});
