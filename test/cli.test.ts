@@ -169,6 +169,12 @@ describe("messages", () => {
     assert.equal(message, `No changes to ${file}\n`);
   });
 
+  test("new.target at the top level gives no warning", () => {
+    const { message, file } = report("const t = new.target;\n");
+
+    assert.equal(message, `No changes to ${file}\n`);
+  });
+
   test("a dry run says the file was not written", () => {
     const changed = runCli(ADD, { args: ["--dry-run"] });
     const same = runCli("const x = 1;\n", { args: ["--dry-run"] });

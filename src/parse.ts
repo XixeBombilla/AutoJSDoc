@@ -54,7 +54,7 @@ function attempts(name: string): ParserOptions[] {
   ];
 
   return [true, false].flatMap((allowAwaitOutsideFunction) =>
-    DECORATORS.map((decorators) => ({
+    DECORATORS.map((decorators): ParserOptions => ({
       sourceType,
       plugins: [decorators, ...language],
       errorRecovery: true,
@@ -62,7 +62,7 @@ function attempts(name: string): ParserOptions[] {
       allowAwaitOutsideFunction,
       allowSuperOutsideMethod: true,
       allowUndeclaredExports: true,
-      allowNewDotTargetOutsideFunction: true,
+      allowNewTargetOutsideFunction: true,
       attachComment: false,
     }))
   );

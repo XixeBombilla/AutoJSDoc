@@ -716,26 +716,27 @@ function read(code: string, filename: string): ParseResult {
   let best: ParseResult | undefined;
   let failure: unknown;
 
-  for (const decorators of ["decorators", "decorators-legacy"]) {
+  for (const decorators of ["decorators", "decorators-legacy"] as const) {
     for (const allowAwaitOutsideFunction of [true, false]) {
       try {
-        const ast = parse(code.replace(/^\uFEFF/, ""), {
+        // Annotated, so that an option or plugin Babel doesn't know fails typecheck.
+        const options: ParserOptions = {
           sourceType: /\.m[jt]s$/i.test(filename) ? "module" : "unambiguous",
           plugins: [
             decorators,
             "decoratorAutoAccessors",
-            "explicitResourceManagement",
-            ...(typescript ? ["typescript"] : []),
-            ...(jsx ? ["jsx"] : []),
-          ] as ParserPlugin[],
+            ...(typescript ? (["typescript"] as const) : []),
+            ...(jsx ? (["jsx"] as const) : []),
+          ],
           errorRecovery: true,
           allowReturnOutsideFunction: true,
           allowAwaitOutsideFunction,
           allowSuperOutsideMethod: true,
           allowUndeclaredExports: true,
-          allowNewDotTargetOutsideFunction: true,
+          allowNewTargetOutsideFunction: true,
           attachComment: false,
-        } as ParserOptions);
+        };
+        const ast = parse(code.replace(/^\uFEFF/, ""), options);
         if (!best || ast.errors.length < best.errors.length) best = ast;
         if (best.errors.length === 0) return best;
       } catch (error) {

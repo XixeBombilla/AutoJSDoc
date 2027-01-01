@@ -22,6 +22,7 @@ describe("syntax that must parse", () => {
     ["a top-level await in a module", "a.mjs", "await x;"],
     ["await as a name", "a.cjs", "var await = 1; await;"],
     ["super outside a method", "a.js", "super.x;"],
+    ["new.target outside a function", "a.js", "new.target;"],
     ["JSX in .js", "a.js", "const x = <a/>;"],
     ["types in .tsx", "a.tsx", "const x = (a: string) => <a/>;"],
     ["types in .mts", "a.mts", "const x: number = 1;"],
@@ -51,7 +52,6 @@ describe("syntax that must parse", () => {
   // Babel's "unambiguous" reading reports them.
   for (const [title, name, source] of [
     ["sloppy-mode octals", "a.js", "var x = 010, y = '\\01';"],
-    ["new.target outside a function", "a.js", "new.target;"],
     ["both decorator styles", "a.ts", "export @d class A { m(@p x) {} }"],
   ]) {
     test(`${title} are recovered from`, () => {
