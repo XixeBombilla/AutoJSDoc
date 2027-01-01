@@ -1,14 +1,30 @@
 {
   "name": "autojsdoc",
-  "version": "1.0.1",
+  "version": "2.0.0",
   "description": "CLI tool for auto-generating JSDoc comments in JavaScript and TypeScript files",
   "author": "Gize Bonilla",
-  "main": "bin/cli.js",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/XixeBombilla/AutoJSDoc.git"
+  },
+  "bugs": {
+    "url": "https://github.com/XixeBombilla/AutoJSDoc/issues"
+  },
+  "homepage": "https://github.com/XixeBombilla/AutoJSDoc#readme",
+  "files": [
+    "dist",
+    "CHANGELOG.md"
+  ],
   "bin": {
-    "autojsdoc": "bin/cli.js"
+    "autojsdoc": "dist/cli.js"
   },
   "scripts": {
-    "start": "node bin/cli.js"
+    "start": "node dist/cli.js",
+    "build": "node -e \"fs.rmSync('dist', { recursive: true, force: true })\" && tsc -p tsconfig.build.json",
+    "typecheck": "tsc",
+    "lint": "eslint . --max-warnings 0",
+    "prepare": "npm run build",
+    "test": "npm run build && node --test \"test/**/*.test.ts\""
   },
   "keywords": [
     "jsdoc",
@@ -21,17 +37,20 @@
     "developer-tools"
   ],
   "dependencies": {
-    "commander": "^10.0.0",
-    "recast": "^0.20.0",
-    "@babel/parser": "^7.21.0",
-    "typescript": "^5.0.0"
-  },
-  "devDependencies": {
-    "@types/node": "^18.0.0"
+    "@babel/parser": "^8.1.9",
+    "commander": "^15.1.0"
   },
   "type": "module",
   "engines": {
-    "node": ">=14.0.0"
+    "node": "^22.18.0 || >=24.11.0"
   },
-  "license": "MIT"
+  "license": "MIT",
+  "devDependencies": {
+    "@babel/types": "^8.1.8",
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^22.20.8",
+    "eslint": "^10.17.0",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.79.0"
+  }
 }

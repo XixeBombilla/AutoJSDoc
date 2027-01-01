@@ -1,0 +1,22 @@
+# Fails a pull request that leaves functions without JSDoc. Writes nothing.
+# The action leaves Node 24 on PATH, so give it a job of its own.
+name: AutoJSDoc
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  jsdoc:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # The branch's own commit, so line numbers match the pull request.
+          # The checkout's token stays: the action fetches history with it, which private repositories require.
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: XixeBombilla/AutoJSDoc@v2
+        with:
+          mode: check
