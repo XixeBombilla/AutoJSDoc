@@ -1,4 +1,4 @@
-# AutoJSDoc
+<h1><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/XixeBombilla/AutoJSDoc/main/assets/logo/lockup-dark.png"><img src="https://raw.githubusercontent.com/XixeBombilla/AutoJSDoc/main/assets/logo/lockup-light.png" width="340" alt="AutoJSDoc"></picture></h1>
 
 AutoJSDoc is a command line tool that adds JSDoc blocks to the functions in JavaScript and TypeScript files. Each block has one `@param` line per parameter and, except for constructors and setters, a `@returns` line. Types come from TypeScript annotations or are guessed from the code. The descriptions are placeholders for you to fill in.
 
