@@ -27,8 +27,8 @@ Each task is small enough for one builder session.
 | T15 | Migrate to strict TypeScript, built with `tsc` | T14 | — | builder | done |
 | T16 | ESLint and the full CI pipeline | T15 | — | builder | done |
 | T19 | `--check`: report missing JSDoc without writing | T16 | — | builder | done |
-| T20 | GitHub Action for pull requests, fix and check modes | T19 | — | builder | in_progress |
-| T17 | README, CHANGELOG with upgrade note, CONTRIBUTING | T20 | — | builder | todo |
+| T20 | GitHub Action for pull requests, fix and check modes | T19 | — | builder | done |
+| T17 | README, CHANGELOG with upgrade note, CONTRIBUTING | T20 | — | builder | in_progress |
 | T18 | Release readiness: tarball check (no publish) | T17 | — | builder | todo |
 
 D tasks (Agent `ux-designer`) design a feature before its build tasks; they end at a design review gate.
@@ -432,7 +432,8 @@ JS and TS files the pull request added or changed, skipping deleted files and `n
   the runner, and following it would change that file or print it in the log (T12 review).
 - Pass `--` before the file list, so a file named `-V.js` isn't read as an option. Never print `--dry-run` code in the log.
 - The example workflow asks only for the permissions its mode needs.
-- A commit made with the default token doesn't start other workflows; the README says required checks may need a re-run.
+- A commit made with the default token doesn't start other workflows, and a re-run uses the old commit. The README says to push another
+  commit, or close and reopen the pull request, to run required checks on it.
 Done when: the file selection and commit logic is tested locally against temp git repos, including names with spaces, quotes,
 newlines and a leading `-`, and links to files outside the workspace; a fork event never reaches the commit step; an empty file list exits 0; the action works from the
 local build, since 2.0.0 isn't on npm yet; action.yml is valid. A real pull request run waits for a push (human gate).

@@ -2,6 +2,13 @@
 
 Newest first. One entry per decision.
 
+## 2027-01-01 — GitHub Action: what fix mode may touch
+- Fix mode never commits to the default branch; those pull requests, and those from forks, are only checked. Other long-lived
+  branches do get commits when they are a pull request's head. The README says so.
+- No check of who opened the pull request: private organisation members can show up as plain contributors.
+- Each run installs the newest compatible @babel/parser and commander. Normal for npm packages; not locked.
+- The check example keeps the checkout's read-only token: the action fetches history with it, which private repositories need.
+
 ## 2026-12-31 — No placeholder block when an overload is already documented
 - Context: 1.x put a placeholder above the implementation although editors show the overload's own docs
 - Decision: skip the implementation when any of its overloads has JSDoc

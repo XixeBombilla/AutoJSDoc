@@ -89,6 +89,21 @@ describe("the implementation is still documented", () => {
   }
 });
 
+describe("overloads with computed keys", () => {
+  const member = (first: string, second: string) =>
+    `class C {\n  ${DOC}\n  ${first}(a: string): void;\n  ${second}(a: any) {}\n}\n`;
+
+  for (const [first, second] of [["m", '["m"]'], ['["m"]', "m"], ['"m"', "['m']"], ["1", "[1]"]]) {
+    test(`${first} and ${second} are one method`, () => untouched(member(first, second)));
+  }
+
+  for (const [first, second] of [["m", "[m]"], ["m", "[`m`]"], ["#m", '["#m"]']]) {
+    test(`${first} and ${second} are two`, () => {
+      assert.equal(names(member(first, second)).length, 1);
+    });
+  }
+});
+
 describe("-o with documented overloads", () => {
   const head = `${DOC}\nfunction a(x: string): void;\n`;
   const added = block("a", [["x", "any"]]);

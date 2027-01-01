@@ -1,0 +1,56 @@
+name: AutoJSDoc
+description: Check for or add missing JSDoc in the JavaScript and TypeScript files a pull request changes.
+# The action sets up Node 24, which stays on PATH for the steps after it. Give it a job of its own.
+author: Gize Bonilla
+branding:
+  icon: file-text
+  color: blue
+
+inputs:
+  mode:
+    description: >-
+      "check" lists functions without JSDoc and fails if there are any. "fix" adds the blocks and commits them to the
+      pull request's branch; pull requests from forks, or from the default branch, get "check".
+    default: check
+  all-functions:
+    description: '"true" to include arrows, function expressions, methods and nested functions.'
+    default: "false"
+  version:
+    description: >-
+      Version or dist-tag of the autojsdoc npm package, 2.0.0 or later. Empty means the version this action was
+      released with.
+    default: ""
+  local-build:
+    description: >-
+      For testing the action itself: "true" runs the dist/ folder next to this action.yml instead of installing from npm.
+    default: "false"
+
+outputs:
+  files:
+    description: How many of the pull request's files were examined.
+    value: ${{ steps.run.outputs.files }}
+  changed:
+    description: How many files were committed in fix mode.
+    value: ${{ steps.run.outputs.changed }}
+  status:
+    description: >-
+      The result: 0 success, 1 missing docs (check) or a failure (fix), 2 a failure (check). A workflow can read it
+      after a step with `continue-on-error: true`.
+    value: ${{ steps.run.outputs.status }}
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: "24"
+        # Without this, a package.json in the pull request could turn caching on.
+        package-manager-cache: false
+    - id: run
+      shell: bash
+      env:
+        AUTOJSDOC_MODE: ${{ inputs.mode }}
+        AUTOJSDOC_ALL_FUNCTIONS: ${{ inputs.all-functions }}
+        AUTOJSDOC_VERSION: ${{ inputs.version }}
+        AUTOJSDOC_LOCAL_BUILD: ${{ inputs.local-build }}
+      run: node "$GITHUB_ACTION_PATH/action/run.ts"

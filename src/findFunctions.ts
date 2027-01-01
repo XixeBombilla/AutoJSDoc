@@ -202,11 +202,13 @@ function exported(node: t.Node) {
 }
 
 /**
- * What a method's key names, so that `m`, `'m'` and `"m"` are one method, and
- * `#m` and `[m]` are others. A computed key is known only by its text.
+ * What a method's key names, so that `m`, `'m'`, `"m"` and `["m"]` are one
+ * method, and `#m` and `[m]` are others. Any other computed key is known only by
+ * its text.
  */
 function memberId(file: SourceFile, { key, computed }: t.ClassMethod) {
-  if (computed) return `[${file.source.slice(key.start!, key.end!)}]`;
+  const literal = key.type === "StringLiteral" || key.type === "NumericLiteral";
+  if (computed && !literal) return `[${file.source.slice(key.start!, key.end!)}]`;
   // The parser's types leave out private keys.
   const name = key as t.Node;
   if (name.type === "PrivateName") return `#${name.id.name}`;

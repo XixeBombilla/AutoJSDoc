@@ -144,9 +144,12 @@ describe("--check", () => {
   }
 
   test("escapes names that could forge lines or CI commands", () => {
-    const result = check({ "a\n##[x].js": "const o = { ['\u202e']() {} };" }, ["--all-functions"]);
+    // Windows can't have a line break in a file name.
+    const [name, shown] =
+      process.platform === "win32" ? ["a##[x].js", "a##\\[x].js"] : ["a\n##[x].js", "a\\n##\\[x].js"];
+    const result = check({ [name]: "const o = { ['\u202e']() {} };" }, ["--all-functions"]);
 
-    assert.equal(result.stdout, "a\\n##\\[x].js:1 ['\\u202e']\n");
+    assert.equal(result.stdout, `${shown}:1 ['\\u202e']\n`);
   });
 
   test("says nothing about what the parser recovered from", () => {

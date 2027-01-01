@@ -1,0 +1,28 @@
+# Commits missing JSDoc to the pull request's head branch: any branch of this repository except the default one.
+# Pull requests from forks, or from the default branch, are only checked.
+# It doesn't work on Dependabot pull requests, whose token is read-only.
+# A commit made with the default token starts no workflows, and a re-run uses the old commit, so neither puts
+# required checks on the bot's commit. Push another commit, or close and reopen the pull request.
+# The action leaves Node 24 on PATH, so give it a job of its own.
+name: AutoJSDoc
+
+on:
+  pull_request:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: autojsdoc-${{ github.event.pull_request.number }}
+
+jobs:
+  jsdoc:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # The branch's own commit; the default is a merge commit, which can't be pushed back.
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: XixeBombilla/AutoJSDoc@v2
+        with:
+          mode: fix
