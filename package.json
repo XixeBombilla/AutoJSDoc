@@ -1,6 +1,6 @@
 {
   "name": "autojsdoc",
-  "version": "1.0.1",
+  "version": "2.0.0",
   "description": "CLI tool for auto-generating JSDoc comments in JavaScript and TypeScript files",
   "author": "Gize Bonilla",
   "repository": {
