@@ -287,8 +287,8 @@ Fix mode adds the blocks and commits them to the pull request's branch:
 # Commits missing JSDoc to the pull request's head branch: any branch of this repository except the default one.
 # Pull requests from forks, or from the default branch, are only checked.
 # It doesn't work on Dependabot pull requests, whose token is read-only.
-# A commit made with the default token starts no workflows, and a re-run uses the old commit, so neither puts
-# required checks on the bot's commit. Push another commit, or close and reopen the pull request.
+# GitHub holds the pull request's checks on the bot's commit until someone with write access selects
+# "Approve workflows to run" on the pull request.
 # The action leaves Node 24 on PATH, so give it a job of its own.
 name: AutoJSDoc
 
@@ -336,7 +336,7 @@ Things to know:
 - Fix mode leaves out files that git would convert (a filter such as Git LFS, `ident` or `working-tree-encoding`), and the job fails.
 - Fix mode pushes nothing, and fails, if the commit would also change a file's CRLF line endings to LF.
 - `pull_request_target` is not supported.
-- A commit made with the default token starts no workflows, and a re-run uses the old commit. To run required checks on the bot's commit, push another commit, or close and reopen the pull request.
+- GitHub creates the pull request's checks for the bot's commit but holds them until someone with write access selects **Approve workflows to run** on the pull request. Pushing another commit runs them too. Workflows that run on `push` don't start for the bot's commit.
 
 ## More
 
