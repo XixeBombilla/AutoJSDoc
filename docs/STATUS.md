@@ -1,25 +1,24 @@
 ---
 project: autojsdoc
 track: onboard
-phase: build
+phase: release
 current_task: null
-needs_human: { type: approval, summary: "Review the finished 2.0.0 (docs/qa/B3.md), then decide on a pull request to main", since: "2027-01-01T20:46:51Z" }
+needs_human: null
 blockers: []
-updated: 2027-01-01T20:46:51Z
+updated: 2027-01-01T21:31:19Z
 ---
 
 <!-- phase: idea | validation | brand | prd | plan | build | review | release | live | paused | dropped -->
 <!-- needs_human: null, or { type: approval|decision|qa|question, summary: "...", since: "<ISO>" } -->
 
 ## Now
-T13–T20 are built, reviewed and pushed to `v2`. Waiting for the human's review of 2.0.0: docs/qa/B3.md. Nothing is published.
+The human tested 2.0.0 and approved merging pull request 1 and publishing to npm.
 
 ## Next
 Each step needs the human's yes:
-1. Pull request `v2` to `main`; the action runs for real in check mode.
-2. Date the CHANGELOG entry, merge, `npm publish`, delete the branch `v2`, tags `v2.0.0` and a moving `v2`.
-3. Try fix mode on a test pull request.
-4. Deprecate 1.x on npm.
+1. Delete the branch `v2`, then the tags `v2.0.0` and a moving `v2`.
+2. Try the action's fix mode on a test pull request.
+3. Deprecate 1.x on npm.
 
 ## Recent
 - 2027-01-01 — T18: version 2.0.0, packed and installed in an empty project, upgrade from 1.0.1 tried; final review of T13–T20: no code defects, docs fixed (T18b); 1244 tests
