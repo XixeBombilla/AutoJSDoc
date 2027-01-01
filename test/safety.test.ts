@@ -1,8 +1,11 @@
+import type * as t from "@babel/types";
+import { parse } from "@babel/parser";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { describe, test } from "node:test";
 import { fixtures, flagFixtures } from "./fixtures.ts";
 import { block } from "./helpers.ts";
+import { assertWellFormed } from "./safety-types.ts";
 import { assertSafe, compareBlocks, type CompareOptions } from "./safety.ts";
 
 describe("safety check on every fixture", () => {
@@ -366,4 +369,38 @@ describe("a block sits above the statement holding its function", () => {
       );
     });
   }
+});
+
+describe("the safety check's allowed types", () => {
+  const allows = (source: string, lines: [type: string, name: string][]) => {
+    const { program } = parse(source, { plugins: ["typescript"] });
+    const fn = program.body[0] as t.FunctionDeclaration;
+    const params = lines.map(
+      ([type, name]) => ` * @param {${type}} ${name} - ${name} of the f function.\n`
+    );
+    assertWellFormed(
+      `/**\n * f - Automatically generated function description.\n${params.join("")} * @returns {void} - The result of f.\n */`,
+      { fn, name: "f" },
+      { code: source, program }
+    );
+  };
+
+  for (const [title, source, lines] of [
+    ["a name", "function f(a: Date, b) {}", [["Date", "a"], ["Date", "b"]]],
+    ["a pattern", "function f(a: Date, { b }) {}", [["Date", "a"], ["Object", "param1"], ["Date", "param1.b"]]],
+    ["a default's own annotation", "function f(a = (x: Date) => x, b: Date) {}", [["Date", "a"]]],
+  ] satisfies [string, string, [string, string][]][]) {
+    test(`an annotation doesn't cover another parameter: ${title}`, () => {
+      assert.throws(() => allows(source, lines), /a line a new block may not have/);
+    });
+  }
+
+  test("an annotation covers its own parameter, whatever its form", () => {
+    allows("function f(this: X, { a }: T, b: Date = now, ...c: Date[]) {}", [
+      ["T", "param0"],
+      ["Date", "param0.a"],
+      ["Date", "b"],
+      ["...Date", "c"],
+    ]);
+  });
 });

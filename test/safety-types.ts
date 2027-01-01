@@ -126,9 +126,7 @@ export function assertWellFormed(
   }
 
   assert.ok(kind !== "get" || rest.length === 0, shape);
-  const declared = fn.params.some((param) =>
-    [...walk(param)].some(([node]) => node.type === "TSTypeAnnotation")
-  );
+  const declared = declaredTypes(fn);
   for (const line of rest) {
     const found = line.match(PARAM_LINE)?.groups;
     const bad = `a line a new block may not have: ${line}`;
@@ -141,8 +139,37 @@ export function assertWellFormed(
     );
     const type = found.type;
     assertReadable("@param", type);
-    if (!declared) assert.match(type, PARAM_TYPE, bad);
+    if (!declared(found.name)) assert.match(type, PARAM_TYPE, bad);
   }
+}
+
+/**
+ * Whether the `@param` called `name` belongs to a parameter with a declared type.
+ * It must be asked in the order of the lines: a destructured parameter has no
+ * name of its own, so each new one belongs to the next such parameter.
+ */
+function declaredTypes(fn: t.Function) {
+  const named = new Map<string, boolean>();
+  const patterns: boolean[] = [];
+  for (let param of fn.params as t.Node[]) {
+    if (param.type === "TSParameterProperty") param = param.parameter;
+    // A rest parameter's type is on the element, a default's on what it is for.
+    const outer = param as t.Identifier | t.RestElement;
+    let binding: t.Node =
+      param.type === "RestElement" ? param.argument : param;
+    if (binding.type === "AssignmentPattern") binding = binding.left;
+    const typed = Boolean(
+      outer.typeAnnotation ?? (binding as t.Identifier).typeAnnotation
+    );
+    if (binding.type !== "Identifier") patterns.push(typed);
+    else if (!named.has(binding.name)) named.set(binding.name, typed);
+  }
+
+  return (name: string) => {
+    const [root] = name.split(".");
+    if (!named.has(root)) named.set(root, patterns.shift() ?? false);
+    return named.get(root)!;
+  };
 }
 
 const constructedIn = new WeakMap<t.Program, Set<string>>();

@@ -284,6 +284,13 @@ describe("declared types the T8 review found untested", () => {
     ]);
   });
 
+  test("a getter member that returns a type predicate is any", () => {
+    documents("function f({ ok }: { get ok(): this is Foo }) {}\n", [
+      ["param0", "{ get ok(): this is Foo }"],
+      ["param0.ok", "any"],
+    ]);
+  });
+
   test("a getter and setter pair gives the getter's type", () => {
     documents("function f({ a }: { get a(): A; set a(v: B) }) {}\n", [
       ["param0", "{ get a(): A; set a(v: B) }"],

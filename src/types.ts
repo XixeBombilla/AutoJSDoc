@@ -174,7 +174,6 @@ export function typeText(file: SourceFile, node: t.Node) {
 }
 
 function unwrap(node: t.TSType): t.TSType {
-  if (node.type === "TSParenthesizedType") return unwrap(node.typeAnnotation);
   if (node.type === "TSTypeOperator" && node.operator === "readonly") {
     return unwrap(node.typeAnnotation);
   }

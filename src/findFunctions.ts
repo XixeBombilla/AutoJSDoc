@@ -173,6 +173,19 @@ function exported(node: t.Node) {
 }
 
 /**
+ * What a method's key names, so that `m`, `'m'` and `"m"` are one method, and
+ * `#m` and `[m]` are others. A computed key is known only by its text.
+ */
+function memberId(file: SourceFile, { key, computed }: t.ClassMethod) {
+  if (computed) return `[${file.source.slice(key.start!, key.end!)}]`;
+  // The parser's types leave out private keys.
+  const name = key as t.Node;
+  if (name.type === "PrivateName") return `#${name.id.name}`;
+  const { value } = name as t.StringLiteral;
+  return `.${name.type === "Identifier" ? name.name : String(value)}`;
+}
+
+/**
  * What `item` of a list is to TypeScript's overloads, if anything: a signature
  * or an implementation. Both have the same `id` when they go together.
  */
@@ -198,13 +211,11 @@ function overloadPart(file: SourceFile, item: t.Node) {
   }
   if (type === "TSDeclareMethod" || METHODS.has(type!)) {
     const method = node as t.ClassMethod & { abstract?: boolean };
-    const { key, kind, computed } = method;
-    const name = file.source.slice(key.start!, key.end!);
     return method.abstract
       ? undefined
       : {
           node: method,
-          id: `${method.static} ${kind} ${computed} ${name}`,
+          id: `${method.static} ${method.kind} ${memberId(file, method)}`,
           signature: type === "TSDeclareMethod",
         };
   }
